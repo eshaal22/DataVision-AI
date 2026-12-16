@@ -1,60 +1,58 @@
-<!-- ===================================================== -->
-<!--                 DATAVISION AI README                 -->
-<!-- ===================================================== -->
+ <div align="center">
 
-<div align="center">
-
-<img src="images/logo.png" width="115" alt="DataVision AI Logo"/>
-
-# DataVision AI
+# 💜 DataVision AI
 
 ### AI-POWERED BUSINESS INTELLIGENCE ASSISTANT
 
 **Smarter Data. Sharper Decisions.**
 
-<p>
-  <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Streamlit-Application-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Machine_Learning-Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white"/>
-  <img src="https://img.shields.io/badge/Supabase-Database-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white"/>
-</p>
+<img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white" />
+<img src="https://img.shields.io/badge/Streamlit-Application-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" />
+<img src="https://img.shields.io/badge/Machine_Learning-Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" />
+<img src="https://img.shields.io/badge/Supabase-Database-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white" />
 
-<p>
-  <img src="https://img.shields.io/badge/Project-Under_Development-713BDB?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Domain-Data_Analytics-F04491?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Focus-AI_%26_Business_Intelligence-18B8A6?style=flat-square"/>
-</p>
+<img src="https://img.shields.io/badge/Status-In_Development-713BDB?style=flat-square" />
+<img src="https://img.shields.io/badge/Domain-Data_Analytics-F04491?style=flat-square" />
+<img src="https://img.shields.io/badge/Focus-AI_&_Business_Intelligence-18B8A6?style=flat-square" />
 
 ---
 
 **Transform raw sales data into meaningful business intelligence.**
 
-An intelligent analytics platform that combines data preparation, interactive visualizations, customer segmentation, and machine learning-based sales forecasting to help businesses make informed decisions.
+An intelligent analytics platform combining data preparation, interactive visualizations, customer segmentation, and machine learning-based sales forecasting.
 
 </div>
 
 ---
 
-## ◈ Explore DataVision AI
+## 📑 Table of Contents
 
-<div align="center">
+- [About the Project](#-about-the-project)
+- [Core Features](#-core-features)
+- [How It Works](#-how-it-works)
+- [AI and Machine Learning](#-ai-and-machine-learning)
+- [Technology Stack](#-technology-stack)
+- [Project Architecture](#-project-architecture)
+- [Installation and Setup](#-installation-and-setup)
+- [Database Configuration](#-database-configuration)
+- [Testing](#-testing)
+- [Application Preview](#-application-preview)
+- [Project Roadmap](#-project-roadmap)
+- [Developers](#-developers)
 
-| 📊 Analytics | 🤖 Intelligence | 🔮 Prediction |
-|:---:|:---:|:---:|
-| Understand sales performance | Discover customer patterns | Forecast future sales |
-| Visualize business data | Generate business insights | Evaluate ML models |
+---
 
-</div>
+## 🚀 About the Project
 
-## ✦ About the Project
+DataVision AI is an AI-powered business intelligence application designed to help businesses understand their sales data and make informed decisions.
 
-DataVision AI is an AI-powered business intelligence application designed to simplify the way businesses analyze their sales data.
+Businesses generate large amounts of data, but converting that information into meaningful insights can be challenging.
 
-Businesses collect valuable information every day, but extracting meaningful insights from large datasets can be difficult.
+DataVision AI simplifies this process by bringing essential analytics and machine learning capabilities into one interactive platform.
 
-DataVision AI brings essential analytics capabilities into one interactive platform, allowing users to upload datasets, prepare their data, explore performance, understand customer behavior, and predict future sales.
+### Our Mission
 
-**Our mission:** Make data analytics more accessible and turn business data into actionable insights.
+Make business analytics more accessible by transforming complex sales data into understandable insights and predictions.
 
 ---
 
@@ -93,7 +91,7 @@ DataVision AI brings essential analytics capabilities into one interactive platf
 - Product performance analysis
 - Sales trend visualization
 - Country and market analysis
-- Interactive data filters
+- Interactive filters
 
 </td>
 <td width="50%" valign="top">
@@ -133,20 +131,100 @@ DataVision AI brings essential analytics capabilities into one interactive platf
 
 ---
 
-## 🧠 AI & Machine Learning
-
-DataVision AI integrates machine learning techniques to support predictive analytics and customer understanding.
+## 🔄 How DataVision AI Works
 
 <div align="center">
 
-| Algorithm | Application |
-|:---|:---|
-| 🌳 Random Forest Regression | Sales forecasting |
-| ⚡ Gradient Boosting Regression | Sales forecasting |
-| 🎯 K-Means Clustering | Customer segmentation |
-| 📊 RFM Analysis | Customer value and behavior analysis |
+<table>
+<tr>
+<td align="center" width="30%">
+
+### 01 📤
+
+**Upload Dataset**
+
+<sub>Import sales data using CSV files.</sub>
+
+</td>
+<td align="center">➜</td>
+<td align="center" width="30%">
+
+### 02 🧹
+
+**Clean Data**
+
+<sub>Validate, process, and prepare the dataset.</sub>
+
+</td>
+</tr>
+<tr>
+<td align="center">⬇️</td>
+<td align="center">⬇️</td>
+<td align="center">⬇️</td>
+</tr>
+<tr>
+<td align="center">
+
+### 03 📊
+
+**Sales Analytics**
+
+<sub>Explore revenue, products, and trends.</sub>
+
+</td>
+<td align="center">➜</td>
+<td align="center">
+
+### 04 👥
+
+**Customer Segmentation**
+
+<sub>Discover customer groups using RFM and clustering.</sub>
+
+</td>
+</tr>
+<tr>
+<td align="center">⬇️</td>
+<td align="center">⬇️</td>
+<td align="center">⬇️</td>
+</tr>
+<tr>
+<td align="center">
+
+### 05 🔮
+
+**Sales Forecasting**
+
+<sub>Predict future sales using machine learning.</sub>
+
+</td>
+<td align="center">➜</td>
+<td align="center">
+
+### 06 💡
+
+**Business Insights**
+
+<sub>Generate insights and downloadable reports.</sub>
+
+</td>
+</tr>
+</table>
 
 </div>
+
+---
+
+## 🧠 AI & Machine Learning
+
+DataVision AI uses machine learning techniques to support predictive analytics and customer understanding.
+
+| Algorithm | Application |
+|---|---|
+| Random Forest Regression | Sales forecasting |
+| Gradient Boosting Regression | Sales forecasting |
+| K-Means Clustering | Customer segmentation |
+| RFM Analysis | Customer value and behavior analysis |
 
 ### Model Evaluation
 
@@ -156,78 +234,29 @@ Forecasting models are evaluated using:
 - **RMSE:** Root Mean Squared Error
 - **R² Score:** Coefficient of Determination
 
-A chronological training/testing split is used for time-based forecasting to avoid randomly mixing future and past observations.
+A chronological training and testing split is used for forecasting to respect the time-based nature of sales data.
 
 ---
 
-## ⚙️ Technology Stack
+## 🛠️ Technology Stack
 
 <div align="center">
 
-### Programming & Application
+### Programming & Development
 
-<img src="https://skillicons.dev/icons?i=python,vscode,git,github"/>
+<img src="https://skillicons.dev/icons?i=python,vscode,git,github" />
 
-### Data & Machine Learning
+### Data Processing & Machine Learning
 
-<img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white"/>
-<img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white"/>
-<img src="https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white"/>
-<img src="https://img.shields.io/badge/Plotly-3F4F75?style=for-the-badge&logo=plotly&logoColor=white"/>
+<img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" />
+<img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" />
+<img src="https://img.shields.io/badge/Scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" />
+<img src="https://img.shields.io/badge/Plotly-3F4F75?style=for-the-badge&logo=plotly&logoColor=white" />
 
-### Framework & Database
+### Application & Database
 
-<img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white"/>
-<img src="https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white"/>
-
-</div>
-
----
-
-## 🔄 How It Works
-
-<div align="center">
-
-```mermaid
-flowchart TD
-    A([User Login]) --> B[Upload Sales Dataset]
-    B --> C[Data Validation]
-    C --> D[Data Cleaning]
-    D --> E[Sales Analytics]
-    E --> F[Customer Segmentation]
-    E --> G[Sales Forecasting]
-    F --> H[Business Insights]
-    G --> H
-    H --> I[Generate Reports]
-
-    style A fill:#713BDB,color:#fff
-    style B fill:#17152F,color:#fff
-    style C fill:#17152F,color:#fff
-    style D fill:#17152F,color:#fff
-    style E fill:#713BDB,color:#fff
-    style F fill:#17152F,color:#fff
-    style G fill:#17152F,color:#fff
-    style H fill:#F04491,color:#fff
-    style I fill:#18B8A6,color:#fff
-```
-
-</div>
-
----
-
-## 📸 Application Preview
-
-<div align="center">
-
-| Dashboard | Sales Analytics |
-|:---:|:---:|
-| *Add dashboard screenshot here* | *Add analytics screenshot here* |
-| `images/dashboard.png` | `images/analytics.png` |
-
-| Customer Segmentation | Sales Forecasting |
-|:---:|:---:|
-| *Add segmentation screenshot here* | *Add forecasting screenshot here* |
-| `images/segmentation.png` | `images/forecasting.png` |
+<img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" />
+<img src="https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white" />
 
 </div>
 
@@ -285,71 +314,73 @@ DataVision-AI/
 └── data/
 ```
 
-*The directory tree is illustrative. Update it to match the final repository.*
+*This is an illustrative structure. Update it to reflect the actual final repository.*
 
 ---
 
-## 🚀 Installation & Setup
+## ⚙️ Installation & Setup
 
 ### Prerequisites
 
 - Python 3.13 or compatible version
 - Git
-- Visual Studio Code (recommended)
+- Visual Studio Code
 - Supabase project and credentials
 
-### 01 — Clone the Repository
+### 01. Clone the Repository
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/DataVision-AI.git
 ```
 
-### 02 — Open the Project
+### 02. Navigate to the Project
 
 ```bash
 cd DataVision-AI
 ```
 
-### 03 — Create a Virtual Environment
+### 03. Create a Virtual Environment
 
 ```bash
 py -m venv .venv
 ```
 
-Activate on Windows:
+Activate it on Windows:
 
 ```bash
 .venv\Scripts\activate
 ```
 
-### 04 — Install Dependencies
+### 04. Install Dependencies
 
 ```bash
 py -m pip install -r requirements.txt
 ```
 
-### 05 — Configure Supabase
+### 05. Configure Environment Variables
 
-Set the environment variables required by your Supabase client.
+Configure the Supabase credentials required by your application.
 
-Keep credentials in your local `.env` file or Streamlit secrets. Never commit secret keys to GitHub.
+Keep credentials in a local `.env` file or Streamlit secrets. Never commit private credentials to GitHub.
 
-### 06 — Launch DataVision AI
+### 06. Run the Application
 
 ```bash
 streamlit run app.py
 ```
 
+The application should open in your browser.
+
 ---
 
-## 🗄️ Database
+## 🗄️ Database Configuration
 
-DataVision AI uses Supabase to support authentication and business profile management.
+DataVision AI uses Supabase for authentication and business profile management.
 
 The profile information includes:
 
 | Field | Description |
-|:---|:---|
+|---|---|
 | Full Name | User's name |
 | Business Name | Business identification |
 | Business Type | Type of business |
@@ -363,7 +394,7 @@ The profile information includes:
 
 ## 🧪 Testing
 
-Automated tests cover the major data and machine learning modules.
+Automated tests cover the major data processing and machine learning modules.
 
 Run the complete test suite:
 
@@ -371,20 +402,38 @@ Run the complete test suite:
 py -m unittest discover -s tests -v
 ```
 
-Run an individual test module:
+Run an individual module:
 
 ```bash
 py -m unittest tests.test_data_validation -v
 ```
 
-**Development testing record:** 51 individual tests have passed across the test modules. The complete test suite should be run again before the final release.
+**Development testing record:** 51 individual tests have passed across the test modules. Run the complete suite again before the final release.
 
 ---
 
-## 🛣️ Roadmap
+## 🖼️ Application Preview
+
+Add screenshots of the actual application after finalizing the interface.
+
+<div align="center">
+
+| Dashboard | Sales Analytics |
+|---|---|
+| `images/dashboard.png` | `images/analytics.png` |
+
+| Customer Segmentation | Sales Forecasting |
+|---|---|
+| `images/segmentation.png` | `images/forecasting.png` |
+
+</div>
+
+---
+
+## 🛣️ Project Roadmap
 
 - [x] User authentication and business profiles
-- [x] Dataset upload and data validation
+- [x] Dataset upload and validation
 - [x] Data cleaning and preprocessing
 - [x] Sales analytics
 - [x] Customer segmentation
@@ -397,7 +446,7 @@ py -m unittest tests.test_data_validation -v
 
 ---
 
-## 👩‍💻 Meet the Developers
+## 👩‍💻 Project Team
 
 <div align="center">
 
@@ -413,14 +462,14 @@ Developers of DataVision AI
 
 <div align="center">
 
-## 💜 DataVision AI
+# 💜 DataVision AI
 
 ### Smarter Data. Sharper Decisions.
 
 *Turning business data into meaningful intelligence.*
 
-<img src="https://img.shields.io/badge/Made_with-Python-3776AB?style=for-the-badge&logo=python&logoColor=white"/>
-<img src="https://img.shields.io/badge/Powered_by-AI-713BDB?style=for-the-badge"/>
-<img src="https://img.shields.io/badge/Built_by-Hareem_%26_Eshaal-F04491?style=for-the-badge"/>
+<img src="https://img.shields.io/badge/Made_with-Python-3776AB?style=for-the-badge&logo=python&logoColor=white" />
+<img src="https://img.shields.io/badge/Powered_by-AI-713BDB?style=for-the-badge" />
+<img src="https://img.shields.io/badge/Built_by-Hareem_%26_Eshaal-F04491?style=for-the-badge" />
 
 </div>
