@@ -1,6 +1,9 @@
 import base64
+import logging
+
 import streamlit as st
 from backend.authentication import (
+    complete_password_reset,
     init_auth_state,
     login_user,
     request_password_reset,
@@ -723,9 +726,202 @@ def _render_forgot_password() -> None:
                 st.error(result["message"])
 
 
+def _reset_token() -> str:
+    """The token from a password reset link, or an empty string."""
+
+    if st.query_params.get("type") != "recovery":
+        return ""
+
+    return st.query_params.get("token_hash", "")
+
+
+def _handle_email_link() -> None:
+    """Show a message for someone returning from a Supabase email link.
+
+    The message is kept for the next run and the address is cleaned, so that
+    refreshing the page does not repeat it.
+    """
+
+    params = st.query_params
+
+    if "error" in params or "error_code" in params:
+        if params.get("error_code") == "otp_expired":
+            message = (
+                "This email link has expired or was already used. "
+                "If you have already confirmed your email, just sign in."
+            )
+        else:
+            message = "This email link did not work. Please try again."
+
+        notice = ("error", message)
+
+    elif "code" in params and "confirmed" in params:
+        # Supabase confirms the address before it sends the visitor here.
+        notice = ("success", "Your email is confirmed. You can now sign in.")
+
+    elif "code" in params:
+        logging.getLogger(__name__).warning(
+            "An email link arrived without a reset token. Check that the "
+            "Supabase Reset Password template uses token_hash."
+        )
+        notice = (
+            "warning",
+            "If you just confirmed your email, you can sign in now. If you "
+            "were resetting your password, this link could not open the form.",
+        )
+
+    else:
+        return
+
+    st.session_state["login_notice"] = notice
+    params.clear()
+    st.rerun()
+
+
+def _render_new_password(token_hash: str) -> None:
+    with st.form("new_password_form"):
+        password = st.text_input(
+            "New password",
+            type="password",
+            placeholder="At least 6 characters",
+            key="new_password",
+        )
+
+        confirm = st.text_input(
+            "Confirm new password",
+            type="password",
+            placeholder="Re-enter your new password",
+            key="new_password_confirm",
+        )
+
+        submitted = st.form_submit_button(
+            "Save New Password",
+            width="stretch",
+            type="primary",
+        )
+
+    if submitted:
+        if len(password) < 6:
+            st.error("Password must be at least 6 characters long.")
+        elif password != confirm:
+            st.error("The two passwords do not match.")
+        else:
+            with st.spinner("Saving your new password..."):
+                result = complete_password_reset(token_hash, password)
+
+            if result["success"]:
+                st.session_state["login_notice"] = (
+                    "success",
+                    result["message"],
+                )
+                st.query_params.clear()
+                st.rerun()
+            else:
+                st.error(result["message"])
+
+    if st.button("Back to Sign In", key="reset_back_btn", width="stretch"):
+        st.session_state.pop("password_reset_client", None)
+        st.query_params.clear()
+        st.rerun()
+
+
+def _render_sign_in() -> None:
+    kind, message = st.session_state.pop("login_notice", (None, None))
+
+    if kind == "success":
+        st.success(message)
+    elif kind == "warning":
+        st.warning(message)
+    elif kind == "error":
+        st.error(message)
+
+    with st.form("login_form"):
+        email = st.text_input(
+            "Email address",
+            placeholder="you@company.com",
+        )
+
+        password = st.text_input(
+            "Password",
+            type="password",
+            placeholder="Enter your password",
+            key="login_password",
+        )
+
+        st.html(
+            '<div class="dv-helper-note">Your account credentials stay private.</div>'
+        )
+
+        submitted = st.form_submit_button(
+            "Sign In  →",
+            width="stretch",
+            type="primary",
+        )
+
+    if submitted:
+        if not email.strip() or not password:
+            st.error("Please enter your email and password.")
+        else:
+            with st.spinner("Signing in..."):
+                result = login_user(
+                    email=email.strip(),
+                    password=password,
+                )
+
+            if result.get("success"):
+                user_obj = result.get("user")
+                user_id = getattr(user_obj, "id", "") if user_obj else ""
+                user_email = (
+                    getattr(user_obj, "email", email.strip())
+                    if user_obj
+                    else email.strip()
+                )
+
+                st.session_state["user"] = {
+                    "id": str(user_id),
+                    "email": user_email,
+                }
+                st.session_state["page"] = "Dashboard"
+                st.success("Login successful!")
+                st.rerun()
+            else:
+                st.error(result.get("message", "Login failed."))
+
+    _render_forgot_password()
+
+    st.html(
+        """
+        <div style="text-align:center;color:#716A86;font-size:0.82rem;
+                    font-weight:600;margin:10px 0 6px;">
+            New to DataVision AI?
+        </div>
+        """
+    )
+
+    if st.button(
+        "✦ Create Your Account",
+        key="switch_register_btn",
+        width="stretch",
+    ):
+        st.session_state["page"] = "Register"
+        st.rerun()
+
+
 def show_login_page() -> None:
     init_auth_state()
+    _handle_email_link()
     _inject_login_css()
+
+    reset_token = _reset_token()
+
+    if reset_token:
+        title = "Set a new password."
+        subtitle = "Choose a new password for your DataVision AI account."
+    else:
+        title = "Welcome back."
+        subtitle = (
+            "Sign in to access your sales analytics and forecasting workspace."
+        )
 
     col_left, col_right = st.columns([1.0, 1.04])
 
@@ -739,83 +935,17 @@ def show_login_page() -> None:
                 <span class="dv-ref-brand-text">DataVision <span>AI</span></span>
             </div>
             <div class="dv-motto-pill">✦ Smarter Data, Sharper Decisions</div>
-            <div class="dv-ref-title">Welcome back.</div>
+            <div class="dv-ref-title">{title}</div>
             <div class="dv-ref-subtitle">
-                Sign in to access your sales analytics and forecasting workspace.
+                {subtitle}
             </div>
             """
         )
 
-        with st.form("login_form"):
-            email = st.text_input(
-                "Email address",
-                placeholder="you@company.com",
-            )
-
-            password = st.text_input(
-                "Password",
-                type="password",
-                placeholder="Enter your password",
-                key="login_password",
-            )
-
-            st.html(
-                '<div class="dv-helper-note">Your account credentials stay private.</div>'
-            )
-
-            submitted = st.form_submit_button(
-                "Sign In  →",
-                width="stretch",
-                type="primary",
-            )
-
-        if submitted:
-            if not email.strip() or not password:
-                st.error("Please enter your email and password.")
-            else:
-                with st.spinner("Signing in..."):
-                    result = login_user(
-                        email=email.strip(),
-                        password=password,
-                    )
-
-                if result.get("success"):
-                    user_obj = result.get("user")
-                    user_id = getattr(user_obj, "id", "") if user_obj else ""
-                    user_email = (
-                        getattr(user_obj, "email", email.strip())
-                        if user_obj
-                        else email.strip()
-                    )
-
-                    st.session_state["user"] = {
-                        "id": str(user_id),
-                        "email": user_email,
-                    }
-                    st.session_state["page"] = "Dashboard"
-                    st.success("Login successful!")
-                    st.rerun()
-                else:
-                    st.error(result.get("message", "Login failed."))
-
-        _render_forgot_password()
-
-        st.html(
-            """
-            <div style="text-align:center;color:#716A86;font-size:0.82rem;
-                        font-weight:600;margin:10px 0 6px;">
-                New to DataVision AI?
-            </div>
-            """
-        )
-
-        if st.button(
-            "✦ Create Your Account",
-            key="switch_register_btn",
-            width="stretch",
-        ):
-            st.session_state["page"] = "Register"
-            st.rerun()
+        if reset_token:
+            _render_new_password(reset_token)
+        else:
+            _render_sign_in()
 
     with col_right:
         st.html('<div class="dv-right-anchor"></div>')

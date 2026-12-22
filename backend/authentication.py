@@ -2,8 +2,10 @@
 import gzip
 import io
 import logging
+import os
 import re
 import time
+from urllib.parse import urlsplit
 
 import streamlit as st
 
@@ -53,6 +55,40 @@ def require_authentication():
         st.stop()
 
     return True
+
+
+# ==================================================
+# APP ADDRESS
+# ==================================================
+
+def get_app_url():
+    """The address that links in Supabase emails should return to.
+
+    Uses APP_URL from Streamlit secrets or the environment. Without it, uses
+    the address the visitor has open, which is the live address when deployed.
+    """
+
+    try:
+        app_url = st.secrets.get("APP_URL")
+    except Exception:
+        # There is no secrets file, which is normal on a local computer.
+        app_url = None
+
+    app_url = str(app_url or os.getenv("APP_URL") or "").strip()
+
+    if not app_url:
+        current = urlsplit(st.context.url or "")
+
+        if current.netloc:
+            app_url = f"{current.scheme}://{current.netloc}"
+
+    if not app_url:
+        return None
+
+    if "://" not in app_url:
+        app_url = f"https://{app_url}"
+
+    return app_url.rstrip("/")
 
 
 # ==================================================
@@ -617,12 +653,18 @@ def register_user(
 
     supabase = get_supabase()
 
+    app_url = get_app_url()
+
     try:
         response = supabase.auth.sign_up(
             {
                 "email": email,
                 "password": password,
                 "options": {
+                    # "confirmed" tells the Login page which link was used.
+                    "email_redirect_to": (
+                        f"{app_url}/?confirmed=1" if app_url else None
+                    ),
                     "data": {
                         "full_name": full_name,
                         "business_name": business_name,
@@ -802,7 +844,12 @@ def request_password_reset(email):
     try:
         from database.supabase_client import get_supabase
 
-        get_supabase().auth.reset_password_for_email(email)
+        app_url = get_app_url()
+
+        get_supabase().auth.reset_password_for_email(
+            email,
+            {"redirect_to": app_url} if app_url else None,
+        )
 
     except Exception as error:
         code = getattr(error, "code", None) or ""
@@ -834,6 +881,88 @@ def request_password_reset(email):
         "message": (
             "If an account exists for this email, a reset link is on its way. "
             "Check your spam folder too."
+        ),
+    }
+
+
+def complete_password_reset(token_hash, new_password):
+    """Set a new password using the token from the reset email.
+
+    The app shares one Supabase client between all users, so this uses a
+    client of its own. Otherwise the new password could be set on the account
+    of someone else who signs in at the same moment.
+    """
+
+    try:
+        # A token works once. Keep the verified client, so that the user can
+        # try again if Supabase rejects the password they chose.
+        saved_token, client = st.session_state.get(
+            "password_reset_client", (None, None)
+        )
+
+        if saved_token != token_hash:
+            from supabase import ClientOptions, create_client
+
+            from database.supabase_client import get_supabase
+
+            shared = get_supabase()
+            client = create_client(
+                shared.supabase_url,
+                shared.supabase_key,
+                ClientOptions(auto_refresh_token=False),
+            )
+            client.auth.verify_otp(
+                {"token_hash": token_hash, "type": "recovery"}
+            )
+            st.session_state["password_reset_client"] = (token_hash, client)
+
+        client.auth.update_user({"password": new_password})
+
+    except Exception as error:
+        code = getattr(error, "code", None) or ""
+
+        if code in ("otp_expired", "session_not_found", "session_expired"):
+            message = (
+                "This reset link has expired or was already used. "
+                "Please request a new one."
+            )
+        elif code == "same_password":
+            message = (
+                "Your new password must be different from your current one."
+            )
+        elif code == "weak_password":
+            message = (
+                "This password is too weak. "
+                "Please choose a longer or less common one."
+            )
+        else:
+            logging.getLogger(__name__).exception(
+                "Could not complete the password reset"
+            )
+            message = (
+                "Your password could not be changed. Please try again."
+            )
+
+        return {
+            "success": False,
+            "message": message,
+        }
+
+    st.session_state.pop("password_reset_client", None)
+
+    try:
+        client.auth.sign_out({"scope": "local"})
+    except Exception:
+        # The password is already changed; this only ends the reset session.
+        logging.getLogger(__name__).warning(
+            "Could not end the password reset session"
+        )
+
+    return {
+        "success": True,
+        "message": (
+            "Your password has been changed. "
+            "Please sign in with your new password."
         ),
     }
 
