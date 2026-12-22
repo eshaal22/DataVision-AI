@@ -1,5 +1,6 @@
 import base64
 import html
+import logging
 from datetime import datetime
 
 import numpy as np
@@ -334,6 +335,31 @@ CSS = """
     line-height: 1.55;
 }
 
+.stApp .st-key-dv_card_feedback [data-testid="stFeedback"] [role="radio"] {
+    flex: none;
+    width: 36px !important;
+    min-width: 36px;
+    height: 36px !important;
+    padding: 0;
+}
+
+/* Chosen stars are images with a wider margin than the outline icon. */
+.stApp .st-key-dv_card_feedback [data-testid="stFeedback"] [data-testid="stImageIcon"] {
+    width: 31px;
+    height: 31px;
+    max-width: none;
+}
+
+.stApp .st-key-dv_card_feedback [data-testid="stFeedback"] [role="radio"] [data-testid="stIconMaterial"] {
+    font-size: 28px;
+    width: 28px;
+    height: 28px;
+}
+
+.stApp .st-key-dv_card_feedback [data-testid="stFeedback"] [role="radio"][aria-checked="false"]:not(:hover) {
+    color: var(--muted);
+}
+
 .stApp .st-key-dv_card_feedback [data-testid="stWidgetLabel"] p {
     color: var(--ink) !important;
     font-size: 13.5px;
@@ -377,6 +403,17 @@ CSS = """
 .stApp .st-key-dv_card_feedback [data-testid="stFormSubmitButton"] button:hover {
     transform: translateY(-3px);
     box-shadow: 0 10px 20px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.stApp .st-key-dv_card_feedback [data-testid="InputInstructions"],
+.stApp .st-key-dv_card_feedback [data-testid="InputInstructions"] * {
+    color: var(--muted) !important;
+}
+
+@media (max-width: 700px) {
+    .stApp .st-key-dv_card_feedback [data-testid="stHorizontalBlock"] {
+        gap: 16px;
+    }
 }
 
 /* Sidebar: always dark, in both light and dark mode. */
@@ -918,31 +955,45 @@ def _render_kpi_cards(summary, stage: str):
 # FEEDBACK
 # ==================================================
 
-def _save_feedback():
-    """Keep the feedback in this session, then clear the form."""
+def _save_feedback(rating_key: str, comment_key: str):
+    """Save the feedback to Supabase and keep a copy in this session."""
 
-    stars = st.session_state.get("dv_feedback_rating")
+    stars = st.session_state.get(rating_key)
 
     if stars is None:
         st.session_state["dv_feedback_result"] = "no_rating"
         return
 
+    rating = stars + 1  # st.feedback counts from 0
+    comment = (st.session_state.get(comment_key) or "").strip()
+    user = st.session_state.get("user") or {}
+
+    try:
+        from database.feedback_queries import insert_feedback
+
+        insert_feedback(user.get("email"), rating, comment)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not save feedback")
+        st.session_state["dv_feedback_result"] = "failed"
+        return
+
     st.session_state.setdefault("user_feedback", []).append(
         {
-            "rating": stars + 1,  # st.feedback counts from 0
-            "comment": (
-                st.session_state.get("dv_feedback_comment") or ""
-            ).strip(),
+            "rating": rating,
+            "comment": comment,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
         }
     )
 
-    st.session_state["dv_feedback_rating"] = None
-    st.session_state["dv_feedback_comment"] = ""
     st.session_state["dv_feedback_result"] = "saved"
 
 
 def _render_feedback():
+    # New keys after each submission give an empty form.
+    count = len(st.session_state.get("user_feedback", []))
+    rating_key = f"dv_feedback_rating_{count}"
+    comment_key = f"dv_feedback_comment_{count}"
+
     with st.container(key="dv_card_feedback"):
         with st.form("dv_feedback_form", border=False):
             rating_col, comment_col = st.columns([1, 2], gap="large")
@@ -952,12 +1003,12 @@ def _render_feedback():
                     '<div class="dv-feedback"><h3>Share Your Feedback</h3>'
                     '<p>Help us improve DataVision AI.</p></div>'
                 )
-                st.feedback("stars", key="dv_feedback_rating")
+                st.feedback("stars", key=rating_key)
 
             with comment_col:
                 st.text_area(
                     "What did you like or what should we improve?",
-                    key="dv_feedback_comment",
+                    key=comment_key,
                     height=90,
                     max_chars=500,
                     placeholder="Write a short comment (optional)",
@@ -968,6 +1019,7 @@ def _render_feedback():
                     type="primary",
                     width="stretch",
                     on_click=_save_feedback,
+                    args=(rating_key, comment_key),
                 )
 
         result = st.session_state.pop("dv_feedback_result", None)
@@ -976,6 +1028,8 @@ def _render_feedback():
             st.success("Thanks for your feedback!")
         elif result == "no_rating":
             st.warning("Please choose a star rating first.")
+        elif result == "failed":
+            st.error("Your feedback could not be saved. Please try again.")
 
 
 # ==================================================
