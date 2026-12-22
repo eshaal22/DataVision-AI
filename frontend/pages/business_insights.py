@@ -1,8 +1,19 @@
-import base64
 import html
+
 import pandas as pd
-import plotly.express as px
 import streamlit as st
+
+from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.ui import (
+    MONEY,
+    PERCENT,
+    apply_polish,
+    build_chart,
+    chart_colors,
+    render_footer,
+    show_chart,
+    show_markers,
+)
 
 
 # =========================================================
@@ -127,6 +138,96 @@ def _prepare_business_data(df):
 
 
 # =========================================================
+# CACHED ANALYSIS
+# =========================================================
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_business_data(key, _df):
+    return _prepare_business_data(_df)
+
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_options(key, column, _df):
+    return sorted(_df[column].dropna().astype(str).unique().tolist())
+
+
+@st.cache_data(scope="session", max_entries=4, show_spinner=False)
+def _cached_filter(key, dates, product, market, _df, _product_col, _country_col):
+    """Apply the selected filters. ``None`` means the filter is not in use."""
+
+    mask = pd.Series(True, index=_df.index)
+
+    if dates:
+        days = _df["_date"].dt.date
+        mask &= (days >= dates[0]) & (days <= dates[-1])
+
+    if product is not None:
+        mask &= _df[_product_col].astype(str) == product
+
+    if market is not None:
+        mask &= _df[_country_col].astype(str) == market
+
+    return _df[mask]
+
+
+def _top_ten(df, column, label):
+    top = (
+        df.groupby(column, dropna=True)["_sales"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(10)
+        .reset_index()
+    )
+    top.columns = [label, "Revenue"]
+    return top
+
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_summary(key, _df, product_col, customer_col, country_col):
+    """Aggregate everything the page shows for one set of filters."""
+
+    dated = _df.dropna(subset=["_date"])
+
+    daily = dated.groupby(dated["_date"].dt.date)["_sales"].sum().reset_index()
+    daily.columns = ["Date", "Revenue"]
+
+    monthly = (
+        dated.groupby(dated["_date"].dt.to_period("M").astype(str))["_sales"]
+        .sum()
+        .sort_index()
+        .reset_index()
+    )
+    monthly.columns = ["Month", "Revenue"]
+
+    return {
+        "revenue": float(_df["_sales"].sum()),
+        "average": float(_df["_sales"].mean()),
+        "customers": (
+            int(_df[customer_col].nunique())
+            if customer_col is not None
+            else None
+        ),
+        "daily": daily,
+        "monthly": monthly,
+        "top_products": (
+            _top_ten(_df, product_col, "Product")
+            if product_col is not None
+            else None
+        ),
+        "top_customers": (
+            _top_ten(_df, customer_col, "Customer")
+            if customer_col is not None
+            else None
+        ),
+        "top_markets": (
+            _top_ten(_df, country_col, "Market")
+            if country_col is not None
+            else None
+        ),
+    }
+
+
+# =========================================================
 # THEME & HTML HELPERS
 # =========================================================
 
@@ -174,49 +275,6 @@ def _render_html(markup: str):
     st.markdown(cleaned, unsafe_allow_html=True)
 
 
-def _svg_img(svg_code: str, width: int, height: int) -> str:
-    b64 = base64.b64encode(svg_code.strip().encode("utf-8")).decode("utf-8")
-    return (
-        f'<img src="data:image/svg+xml;base64,{b64}" '
-        f'width="{width}" height="{height}" '
-        f'style="display:inline-block;vertical-align:middle;flex-shrink:0;" alt="" />'
-    )
-
-
-def _datavision_logo(size: int = 22) -> str:
-    svg = """
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-        <defs>
-            <linearGradient id="dvBiFooterLogo" x1="2" y1="2" x2="46" y2="46" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#4F46E5"/>
-                <stop offset="52%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#EC4899"/>
-            </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#dvBiFooterLogo)"/>
-        <rect x="11" y="26" width="5" height="11" rx="2.2" fill="#FFFFFF"/>
-        <rect x="20.5" y="21" width="5" height="16" rx="2.2" fill="#2DD4BF"/>
-        <rect x="30" y="16" width="5" height="21" rx="2.2" fill="#FBBF24"/>
-        <path d="M12.5 22L22.5 16.5L34.5 10.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="29.5,10 35,10.2 33.2,15.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    """
-    return _svg_img(svg, size, size)
-
-
-def _users_icon(color: str, size: int = 14) -> str:
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-        f'fill="none" stroke="{color}" stroke-width="1.9" '
-        f'stroke-linecap="round" stroke-linejoin="round">'
-        f'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>'
-        f'<circle cx="9" cy="7" r="4"/>'
-        f'<path d="M23 21v-2a4 4 0 0 0-3-3.87"/>'
-        f'<path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
-    )
-    return _svg_img(svg, size, size)
-
-
 # =========================================================
 # PROFESSIONAL DESIGN
 # =========================================================
@@ -227,13 +285,13 @@ def _apply_design(t):
         f"""
         <style>
 
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 
         html, body, .stApp,
         [data-testid="stAppViewContainer"] {{
             background: {t["bg"]} !important;
             color: {t["text"]} !important;
-            font-family: 'Inter', sans-serif !important;
+            font-family: 'Manrope', sans-serif !important;
         }}
 
         [data-testid="stMainBlockContainer"] {{
@@ -252,7 +310,7 @@ def _apply_design(t):
         .stApp, .stApp p, .stApp label,
         .stApp li, .stApp span,
         [data-testid="stMarkdownContainer"] {{
-            font-family: 'Inter', sans-serif !important;
+            font-family: 'Manrope', sans-serif !important;
         }}
 
         .stMarkdown p {{
@@ -479,28 +537,6 @@ def _apply_design(t):
             transform: translateY(-2px);
         }}
 
-        /* SINGLE-LINE FOOTER */
-
-        .bi-footer {{
-            border-top: 1px solid {t["border"]};
-            margin-top: 32px;
-            padding: 20px 12px 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            text-align: center;
-            color: {t["muted"]} !important;
-            font-size: 12.5px;
-            font-weight: 500;
-        }}
-
-        .bi-footer strong {{
-            color: {t["text"]} !important;
-            font-weight: 800;
-        }}
-
         hr {{
             border-color: {t["border"]} !important;
         }}
@@ -526,92 +562,62 @@ def _apply_design(t):
 
 
 # =========================================================
-# CHART DESIGN - DARK AND LIGHT MODE
+# CHART AND TABLE HELPERS
 # =========================================================
 
-def _chart_layout(fig, t, height=390):
-
-    text_color = "#F5F1FF" if t["dark"] else "#211638"
-    muted_color = "#D0C5E5" if t["dark"] else "#625B78"
-
-    background = "#171029" if t["dark"] else "#FFFFFF"
-    grid_color = "#49395F" if t["dark"] else "#E8E1F2"
-
-    fig.update_layout(
-        template="plotly_dark" if t["dark"] else "plotly_white",
-        paper_bgcolor=background,
-        plot_bgcolor=background,
-        font=dict(
-            family="Inter, Arial, sans-serif",
-            size=12,
-            color=text_color,
-        ),
-        title=dict(
-            font=dict(
-                size=19,
-                color=text_color,
-                family="Inter, Arial, sans-serif",
-            ),
-            x=0.02,
-            xanchor="left",
-        ),
-        height=height,
-        margin=dict(
-            l=35,
-            r=45,
-            t=75,
-            b=55,
-        ),
-        legend=dict(
-            font=dict(
-                color=text_color,
-                size=12,
-            ),
-            bgcolor="rgba(0,0,0,0)",
-        ),
-        hoverlabel=dict(
-            bgcolor="#30234D" if t["dark"] else "#211638",
-            bordercolor="#B293FF",
-            font=dict(
-                color="#FFFFFF",
-                size=13,
-                family="Inter, Arial, sans-serif",
-            ),
-        ),
-        hovermode="closest",
+def _chart(t, kind, data, title, key, height=400, **options):
+    colors = chart_colors(
+        t["surface"], t["text"], t["muted"], t["grid"], t["purple"]
+    )
+    show_chart(
+        build_chart(kind, data, colors, title, height, **options),
+        key=key,
     )
 
-    fig.update_xaxes(
-        showgrid=True,
-        gridcolor=grid_color,
-        linecolor=muted_color,
-        tickfont=dict(
-            color=muted_color,
-            size=11,
-        ),
-        title_font=dict(
-            color=text_color,
-            size=13,
-        ),
-        zerolinecolor=grid_color,
+
+def _ranking_chart(t, data, label, title, color, key):
+    ranked = data.sort_values("Revenue").assign(
+        **{label: lambda rows: rows[label].astype(str)}
     )
 
-    fig.update_yaxes(
-        showgrid=True,
-        gridcolor=grid_color,
-        linecolor=muted_color,
-        tickfont=dict(
-            color=muted_color,
-            size=11,
-        ),
-        title_font=dict(
-            color=text_color,
-            size=13,
-        ),
-        zerolinecolor=grid_color,
+    _chart(
+        t, "bar", ranked, title, key, 440,
+        px_args={
+            "x": "Revenue",
+            "y": label,
+            "orientation": "h",
+            "text": "Revenue",
+        },
+        trace={
+            "marker_color": color,
+            "texttemplate": "%{x:,.0f}",
+            "textposition": "outside",
+            "cliponaxis": False,
+            "hovertemplate": (
+                f"<b>{label}:</b> %{{y}}<br>"
+                "<b>Revenue:</b> %{x:,.2f}<extra></extra>"
+            ),
+        },
+        # Customer IDs are labels, not numbers to place along an axis.
+        layout={"yaxis_type": "category", "yaxis_title": None,
+                "margin_r": 70},
     )
 
-    return fig
+
+def _ranking_table(data):
+    st.dataframe(
+        data,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Revenue": st.column_config.NumberColumn(format=MONEY),
+            "Revenue Share %": st.column_config.ProgressColumn(
+                format=PERCENT,
+                min_value=0,
+                max_value=100,
+            ),
+        },
+    )
 
 
 # =========================================================
@@ -679,7 +685,7 @@ def _bottom_navigation():
         if st.button(
             "← Back to Sales Forecasting",
             key="bi_back_forecasting",
-            use_container_width=True,
+            width="stretch",
         ):
             _navigate("Sales Forecasting")
 
@@ -687,30 +693,9 @@ def _bottom_navigation():
         if st.button(
             "← Back to Dashboard",
             key="bi_back_dashboard",
-            use_container_width=True,
+            width="stretch",
         ):
             _navigate("Dashboard")
-
-
-# =========================================================
-# SINGLE-LINE FOOTER
-# =========================================================
-
-def _footer():
-
-    users_color = "#FF78B7" if _theme()["dark"] else "#EC4899"
-
-    _render_html(
-        f"""
-        <div class="bi-footer">
-            {_datavision_logo(22)}
-            <span>&copy; 2026 DataVision AI</span>
-            <span>&bull;</span>
-            {_users_icon(users_color, 14)}
-            <span>Developed by <strong>Hareem &amp; Eshaal</strong></span>
-        </div>
-        """
-    )
 
 
 # =========================================================
@@ -721,6 +706,7 @@ def show_business_insights_page():
 
     t = _theme()
     _apply_design(t)
+    apply_polish()
 
     # -----------------------------------------------------
     # HERO
@@ -759,24 +745,25 @@ def show_business_insights_page():
         if st.button(
             "Go to Data Cleaning →",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         ):
             _navigate("Data Cleaning")
 
         _bottom_navigation()
-        _footer()
+        render_footer()
         return
 
     try:
-        prepared = _prepare_business_data(cleaned_df)
-        df = prepared["data"].copy()
+        data_key = dataset_key(cleaned_df)
+        prepared = _cached_business_data(data_key, cleaned_df)
+        df = prepared["data"]
 
     except (ValueError, TypeError) as exc:
 
         st.error(str(exc))
 
         _bottom_navigation()
-        _footer()
+        render_footer()
         return
 
     date_col = prepared["date"]
@@ -793,7 +780,7 @@ def show_business_insights_page():
         "Use filters to focus on a particular period or business area.",
     )
 
-    filtered_df = df.copy()
+    dates = product = market = None
 
     if date_col is not None and df["_date"].notna().any():
 
@@ -808,16 +795,11 @@ def show_business_insights_page():
             key="bi_date_range",
         )
 
-        if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
-            start_date, end_date = date_range
-            filtered_df = filtered_df[
-                (filtered_df["_date"].dt.date >= start_date)
-                & (filtered_df["_date"].dt.date <= end_date)
-            ]
-        elif isinstance(date_range, (tuple, list)) and len(date_range) == 1:
-            filtered_df = filtered_df[
-                filtered_df["_date"].dt.date == date_range[0]
-            ]
+        dates = (
+            tuple(date_range)
+            if isinstance(date_range, (tuple, list))
+            else (date_range,)
+        )
 
     filter_cols = st.columns(2)
 
@@ -825,9 +807,7 @@ def show_business_insights_page():
 
         with filter_cols[0]:
 
-            products = sorted(
-                df[product_col].dropna().astype(str).unique().tolist()
-            )
+            products = _cached_options(data_key, product_col, df)
 
             selected_product = st.selectbox(
                 "Product filter",
@@ -836,18 +816,13 @@ def show_business_insights_page():
             )
 
             if selected_product != "All Products":
-
-                filtered_df = filtered_df[
-                    filtered_df[product_col].astype(str) == selected_product
-                ]
+                product = selected_product
 
     if country_col is not None:
 
         with filter_cols[1]:
 
-            markets = sorted(
-                df[country_col].dropna().astype(str).unique().tolist()
-            )
+            markets = _cached_options(data_key, country_col, df)
 
             selected_market = st.selectbox(
                 "Market filter",
@@ -856,32 +831,34 @@ def show_business_insights_page():
             )
 
             if selected_market != "All Markets":
+                market = selected_market
 
-                filtered_df = filtered_df[
-                    filtered_df[country_col].astype(str) == selected_market
-                ]
+    filtered_df = _cached_filter(
+        data_key, dates, product, market, df, product_col, country_col
+    )
 
     if filtered_df.empty:
 
         st.warning("No sales records match your selected filters.")
 
         _bottom_navigation()
-        _footer()
+        render_footer()
         return
 
     # -----------------------------------------------------
     # BUSINESS OVERVIEW
     # -----------------------------------------------------
 
-    total_revenue = float(filtered_df["_sales"].sum())
-    total_records = len(filtered_df)
-    average_sale = float(filtered_df["_sales"].mean())
+    filter_key = (data_key, dates, product, market)
 
-    total_customers = (
-        int(filtered_df[customer_col].nunique())
-        if customer_col is not None
-        else None
+    summary = _cached_summary(
+        filter_key, filtered_df, product_col, customer_col, country_col
     )
+
+    total_revenue = summary["revenue"]
+    average_sale = summary["average"]
+    total_customers = summary["customers"]
+    total_records = len(filtered_df)
 
     _section(
         "Business Performance Overview",
@@ -931,26 +908,8 @@ def show_business_insights_page():
             "Understand how your business revenue changes over time.",
         )
 
-        daily = (
-            filtered_df.dropna(subset=["_date"])
-            .groupby(filtered_df["_date"].dt.date)["_sales"]
-            .sum()
-            .reset_index()
-        )
-
-        daily.columns = ["Date", "Revenue"]
-
-        monthly = (
-            filtered_df.dropna(subset=["_date"])
-            .assign(
-                Month=filtered_df["_date"].dt.to_period("M").astype(str)
-            )
-            .groupby("Month", as_index=False)["_sales"]
-            .sum()
-            .sort_values("Month")
-        )
-
-        monthly.columns = ["Month", "Revenue"]
+        daily = summary["daily"]
+        monthly = summary["monthly"]
 
         tab1, tab2 = st.tabs([
             "Daily Revenue",
@@ -959,63 +918,40 @@ def show_business_insights_page():
 
         with tab1:
 
-            fig = px.line(
-                daily,
-                x="Date",
-                y="Revenue",
-                markers=True,
-                title="Daily Revenue Trend",
-            )
-
-            fig.update_traces(
-                line=dict(color=t["purple"], width=3),
-                marker=dict(
-                    size=7,
-                    color=t["pink"],
-                    line=dict(width=1, color="#FFFFFF"),
-                ),
-            )
-
-            fig.update_traces(
-                hovertemplate=(
-                    "<b>Date:</b> %{x}<br>"
-                    "<b>Revenue:</b> %{y:,.2f}"
-                    "<extra></extra>"
-                )
-            )
-
-            st.plotly_chart(
-                _chart_layout(fig, t),
-                width="stretch",
-                key="bi_daily_chart",
+            _chart(
+                t, "line", daily, "Daily Revenue Trend", "bi_daily_chart",
+                px_args={
+                    "x": "Date",
+                    "y": "Revenue",
+                    "markers": show_markers(daily),
+                },
+                trace={
+                    "line": {"color": t["purple"], "width": 2.5},
+                    "marker": {"size": 6, "color": t["pink"]},
+                    "hovertemplate": (
+                        "<b>Date:</b> %{x|%d %b %Y}<br>"
+                        "<b>Revenue:</b> %{y:,.2f}<extra></extra>"
+                    ),
+                },
             )
 
         with tab2:
 
-            fig = px.bar(
-                monthly,
-                x="Month",
-                y="Revenue",
-                title="Monthly Revenue Comparison",
-                text="Revenue",
-            )
-
-            fig.update_traces(
-                marker_color=t["pink"],
-                texttemplate="%{y:,.0f}",
-                textposition="outside",
-                cliponaxis=False,
-                hovertemplate=(
-                    "<b>Month:</b> %{x}<br>"
-                    "<b>Revenue:</b> %{y:,.2f}"
-                    "<extra></extra>"
-                ),
-            )
-
-            st.plotly_chart(
-                _chart_layout(fig, t),
-                width="stretch",
-                key="bi_monthly_chart",
+            _chart(
+                t, "bar", monthly, "Monthly Revenue Comparison",
+                "bi_monthly_chart",
+                px_args={"x": "Month", "y": "Revenue", "text": "Revenue"},
+                trace={
+                    "marker_color": t["pink"],
+                    "texttemplate": "%{y:,.0f}",
+                    "textposition": "outside",
+                    "cliponaxis": False,
+                    "hovertemplate": (
+                        "<b>Month:</b> %{x}<br>"
+                        "<b>Revenue:</b> %{y:,.2f}<extra></extra>"
+                    ),
+                },
+                layout={"xaxis_type": "category"},
             )
 
         # MONTHLY GROWTH
@@ -1122,15 +1058,7 @@ def show_business_insights_page():
             "Discover which products contribute the most revenue.",
         )
 
-        product_sales = (
-            filtered_df.groupby(product_col, dropna=True)["_sales"]
-            .sum()
-            .sort_values(ascending=False)
-            .head(10)
-            .reset_index()
-        )
-
-        product_sales.columns = ["Product", "Revenue"]
+        product_sales = summary["top_products"]
 
         if not product_sales.empty and total_revenue > 0:
 
@@ -1138,46 +1066,12 @@ def show_business_insights_page():
                 product_sales["Revenue"] / total_revenue * 100
             )
 
-            fig = px.bar(
-                product_sales.sort_values("Revenue"),
-                x="Revenue",
-                y="Product",
-                orientation="h",
-                title="Top 10 Products by Revenue",
-                text="Revenue",
+            _ranking_chart(
+                t, product_sales, "Product",
+                "Top 10 Products by Revenue", t["pink"], "bi_product_chart",
             )
 
-            fig.update_traces(
-                marker_color=t["pink"],
-                texttemplate="%{x:,.0f}",
-                textposition="outside",
-                cliponaxis=False,
-                hovertemplate=(
-                    "<b>Product:</b> %{y}<br>"
-                    "<b>Revenue:</b> %{x:,.2f}"
-                    "<extra></extra>"
-                ),
-            )
-
-            st.plotly_chart(
-                _chart_layout(fig, t, 430),
-                width="stretch",
-                key="bi_product_chart",
-            )
-
-            st.dataframe(
-                product_sales,
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "Revenue": st.column_config.NumberColumn(
-                        format="%.2f"
-                    ),
-                    "Revenue Share %": st.column_config.NumberColumn(
-                        format="%.2f%%"
-                    ),
-                },
-            )
+            _ranking_table(product_sales)
 
             top_product = product_sales.iloc[0]
 
@@ -1200,15 +1094,7 @@ def show_business_insights_page():
             "Explore your highest contributing customers.",
         )
 
-        customer_sales = (
-            filtered_df.groupby(customer_col, dropna=True)["_sales"]
-            .sum()
-            .sort_values(ascending=False)
-            .head(10)
-            .reset_index()
-        )
-
-        customer_sales.columns = ["Customer", "Revenue"]
+        customer_sales = summary["top_customers"]
 
         if not customer_sales.empty and total_revenue > 0:
 
@@ -1232,42 +1118,12 @@ def show_business_insights_page():
                     "Revenue from the leading customer",
                 )
 
-            fig = px.bar(
-                customer_sales.sort_values("Revenue"),
-                x="Revenue",
-                y="Customer",
-                orientation="h",
-                title="Top 10 Customers by Revenue",
+            _ranking_chart(
+                t, customer_sales, "Customer",
+                "Top 10 Customers by Revenue", t["purple"], "bi_customer_chart",
             )
 
-            fig.update_traces(
-                marker_color=t["purple"],
-                hovertemplate=(
-                    "<b>Customer:</b> %{y}<br>"
-                    "<b>Revenue:</b> %{x:,.2f}"
-                    "<extra></extra>"
-                ),
-            )
-
-            st.plotly_chart(
-                _chart_layout(fig, t, 420),
-                width="stretch",
-                key="bi_customer_chart",
-            )
-
-            st.dataframe(
-                customer_sales,
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "Revenue": st.column_config.NumberColumn(
-                        format="%.2f"
-                    ),
-                    "Revenue Share %": st.column_config.NumberColumn(
-                        format="%.2f%%"
-                    ),
-                },
-            )
+            _ranking_table(customer_sales)
 
     # -----------------------------------------------------
     # MARKET PERFORMANCE
@@ -1282,15 +1138,7 @@ def show_business_insights_page():
             "Compare revenue across countries, regions or markets.",
         )
 
-        market_sales = (
-            filtered_df.groupby(country_col, dropna=True)["_sales"]
-            .sum()
-            .sort_values(ascending=False)
-            .head(10)
-            .reset_index()
-        )
-
-        market_sales.columns = ["Market", "Revenue"]
+        market_sales = summary["top_markets"]
 
         if not market_sales.empty and total_revenue > 0:
 
@@ -1298,42 +1146,12 @@ def show_business_insights_page():
                 market_sales["Revenue"] / total_revenue * 100
             )
 
-            fig = px.bar(
-                market_sales.sort_values("Revenue"),
-                x="Revenue",
-                y="Market",
-                orientation="h",
-                title="Top 10 Markets by Revenue",
+            _ranking_chart(
+                t, market_sales, "Market",
+                "Top 10 Markets by Revenue", t["teal"], "bi_market_chart",
             )
 
-            fig.update_traces(
-                marker_color=t["teal"],
-                hovertemplate=(
-                    "<b>Market:</b> %{y}<br>"
-                    "<b>Revenue:</b> %{x:,.2f}"
-                    "<extra></extra>"
-                ),
-            )
-
-            st.plotly_chart(
-                _chart_layout(fig, t, 420),
-                width="stretch",
-                key="bi_market_chart",
-            )
-
-            st.dataframe(
-                market_sales,
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "Revenue": st.column_config.NumberColumn(
-                        format="%.2f"
-                    ),
-                    "Revenue Share %": st.column_config.NumberColumn(
-                        format="%.2f%%"
-                    ),
-                },
-            )
+            _ranking_table(market_sales)
 
             top_market = market_sales.iloc[0]
 
@@ -1398,16 +1216,14 @@ def show_business_insights_page():
         columns=["_date", "_sales"], errors="ignore"
     )
 
-    csv_data = export_data.to_csv(
-        index=False
-    ).encode("utf-8-sig")
+    csv_data = to_csv_bytes(("insights", filter_key), export_data)
 
     st.download_button(
         "⬇ Download Business Analysis Report",
         data=csv_data,
         file_name="DataVision_AI_Business_Insights.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
     # -----------------------------------------------------
@@ -1415,4 +1231,4 @@ def show_business_insights_page():
     # -----------------------------------------------------
 
     _bottom_navigation()
-    _footer()
+    render_footer()

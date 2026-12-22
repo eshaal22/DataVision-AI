@@ -3,8 +3,19 @@ from io import BytesIO
 import html
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
+
+from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.ui import (
+    MONEY,
+    WHOLE,
+    apply_polish,
+    build_chart,
+    chart_colors,
+    render_footer,
+    show_chart,
+    show_markers,
+)
 
 
 # ============================================================
@@ -589,42 +600,6 @@ def _apply_design():
             margin-bottom: 14px !important;
         }}
 
-        /* Single-line footer matching reference layout */
-        .sa-footer {{
-            border-top: 1px solid {t['card_line']};
-            margin-top: 34px;
-            padding: 20px 12px 6px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            text-align: center;
-            color: {t['muted']} !important;
-            font-size: 12.5px;
-            font-weight: 500;
-            line-height: 1.6;
-        }}
-
-        .sa-footer-brand {{
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            color: {t['ink']} !important;
-            font-weight: 800;
-            font-size: 13.5px;
-        }}
-
-        .sa-footer-sep {{
-            color: {t['muted']} !important;
-            margin: 0 2px;
-        }}
-
-        .sa-footer strong {{
-            color: {t['accent']} !important;
-            font-weight: 800;
-        }}
-
         @media (max-width: 700px) {{
             [data-testid="stMainBlockContainer"] {{
                 width: calc(100% - 16px) !important;
@@ -864,7 +839,49 @@ def _prepare_analytics_data(source_df):
 # FILTERS AND METRICS
 # ============================================================
 
-def _filter_panel(df):
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_analytics_data(key, _df):
+    return _prepare_analytics_data(_df)
+
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_filter_options(key, _df):
+    def options(column):
+        return sorted(_df[column].dropna().astype(str).unique().tolist())
+
+    return options("_country"), options("_product"), options("_customer")
+
+
+@st.cache_data(scope="session", max_entries=4, show_spinner=False)
+def _cached_filter(key, dates, market, product, customer, order, _df):
+    mask = pd.Series(True, index=_df.index)
+
+    if dates:
+        mask &= _df["_day"].between(dates[0], dates[-1])
+
+    if market != "All markets":
+        mask &= _df["_country"] == market
+
+    if product != "All products":
+        mask &= _df["_product"] == product
+
+    if customer != "All customers":
+        mask &= _df["_customer"] == customer
+
+    if order:
+        mask &= _df["_order"].astype(str).str.contains(
+            order, case=False, na=False, regex=False
+        )
+
+    return _df[mask]
+
+
+def _filter_panel(df, data_key):
+    """Show the filters. Returns the filtered data and its cache key."""
+
+    market_names, product_names, customer_names = _cached_filter_options(
+        data_key, df
+    )
 
     _section(
         "Filter Your Sales",
@@ -888,10 +905,7 @@ def _filter_panel(df):
             )
 
         with c2:
-            markets = (
-                ["All markets"]
-                + sorted(df["_country"].dropna().unique().tolist())
-            )
+            markets = ["All markets"] + market_names
 
             market = st.selectbox(
                 "Market / Country",
@@ -900,10 +914,7 @@ def _filter_panel(df):
             )
 
         with c3:
-            products = (
-                ["All products"]
-                + sorted(df["_product"].dropna().unique().tolist())
-            )
+            products = ["All products"] + product_names
 
             product = st.selectbox(
                 "Product",
@@ -916,16 +927,7 @@ def _filter_panel(df):
         c4, c5, c6 = st.columns(3, gap="medium")
 
         with c4:
-            customers = (
-                ["All customers"]
-                + sorted(
-                    df["_customer"]
-                    .dropna()
-                    .astype(str)
-                    .unique()
-                    .tolist()
-                )
-            )
+            customers = ["All customers"] + customer_names
 
             customer = st.selectbox(
                 "Customer",
@@ -960,49 +962,18 @@ def _filter_panel(df):
 
                 st.rerun()
 
-    result = df.copy()
+    dates = (
+        tuple(date_range)
+        if isinstance(date_range, (tuple, list))
+        else (date_range,)
+    )
 
-    if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
-        result = result[
-            result["_date"].dt.date.between(
-                date_range[0],
-                date_range[1],
-            )
-        ]
+    filters = (dates, market, product, customer, search_order.strip())
 
-    elif isinstance(date_range, (tuple, list)) and len(date_range) == 1:
-        result = result[
-            result["_date"].dt.date == date_range[0]
-        ]
-
-    if market != "All markets":
-        result = result[
-            result["_country"] == market
-        ]
-
-    if product != "All products":
-        result = result[
-            result["_product"] == product
-        ]
-
-    if customer != "All customers":
-        result = result[
-            result["_customer"].astype(str) == customer
-        ]
-
-    if search_order.strip():
-        result = result[
-            result["_order"]
-            .astype(str)
-            .str.contains(
-                search_order.strip(),
-                case=False,
-                na=False,
-                regex=False,
-            )
-        ]
-
-    return result
+    return (
+        _cached_filter(data_key, *filters, df),
+        (data_key, *filters),
+    )
 
 
 def _calculate_kpis(df):
@@ -1040,55 +1011,140 @@ def _calculate_kpis(df):
     }
 
 
-def _plot_theme(fig, title=None):
+# ============================================================
+# CACHED AGGREGATES AND CHARTS
+# ============================================================
 
-    t = _theme()
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_kpis(key, _df):
+    return _calculate_kpis(_df)
 
-    fig.update_layout(
-        title=title,
-        paper_bgcolor=t["surface"],
-        plot_bgcolor=t["surface"],
-        font=dict(
-            color=t["ink"],
-            family="Manrope, sans-serif",
-            size=11.5,
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_overview(key, _df):
+    def total(column):
+        return _df.groupby(column, as_index=False)["_revenue"].sum()
+
+    daily = total("_day")
+    daily["_day"] = pd.to_datetime(daily["_day"])
+
+    return {
+        "monthly": total("_month").sort_values("_month"),
+        "markets": total("_country").nlargest(7, "_revenue"),
+        "products": (
+            total("_product").nlargest(10, "_revenue").sort_values("_revenue")
         ),
-        title_font=dict(
-            size=15,
-            color=t["ink"],
-        ),
-        margin=dict(
-            l=20,
-            r=20,
-            t=56,
-            b=24,
-        ),
-        xaxis=dict(
-            showgrid=False,
-            linecolor=t["card_line"],
-            tickfont=dict(color=t["muted"]),
-        ),
-        yaxis=dict(
-            gridcolor=t["card_line"],
-            zerolinecolor=t["card_line"],
-            tickfont=dict(color=t["muted"]),
-        ),
-        legend=dict(
-            font=dict(color=t["ink"]),
-        ),
+        "daily": daily,
+    }
+
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_performance(key, _df):
+    products = (
+        _df.groupby("_product", as_index=False)
+        .agg(
+            Sales=("_revenue", "sum"),
+            Units=("_quantity", "sum"),
+            Orders=("_order", "nunique"),
+        )
+        .sort_values("Sales", ascending=False)
+        .rename(columns={"_product": "Product"})
     )
 
-    return fig
+    markets = (
+        _df.groupby("_country", as_index=False)
+        .agg(
+            Sales=("_revenue", "sum"),
+            Orders=("_order", "nunique"),
+        )
+        .sort_values("Sales", ascending=False)
+        .rename(columns={"_country": "Market"})
+    )
+
+    return products, markets
 
 
-def _show_kpis(df):
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_customers(key, _df):
+    """Customer-level totals, or None when no customer is identified."""
+
+    known = _df[_df["_customer"] != "Unknown"]
+
+    if known.empty:
+        return None
+
+    customers = known.groupby("_customer", as_index=False).agg(
+        Sales=("_revenue", "sum"),
+        Orders=("_order", "nunique"),
+        Units=("_quantity", "sum"),
+        Last_Purchase=("_date", "max"),
+    )
+
+    customers["Average_Order_Value"] = (
+        customers["Sales"] / customers["Orders"].clip(lower=1)
+    )
+
+    customers["Segment"] = (
+        customers["Orders"]
+        .gt(1)
+        .map({True: "Repeat customer", False: "One-time customer"})
+    )
+
+    return customers.sort_values("Sales", ascending=False)
+
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_insights(key, _df):
+    return _get_insights(_df)
+
+
+@st.cache_data(scope="session", max_entries=4, show_spinner=False)
+def _cached_pdf(key, _df):
+    return _build_pdf(_df)
+
+
+def _chart(kind, data, title, height=390, **options):
+    t = _theme()
+    colors = chart_colors(
+        t["surface"], t["ink"], t["muted"], t["card_line"], t["accent"]
+    )
+    show_chart(build_chart(kind, data, colors, title, height, **options))
+
+
+def _ranking_chart(data, value, label, title, scale, height=420):
+    _chart(
+        "bar", data, title, height,
+        px_args={
+            "x": value,
+            "y": label,
+            "orientation": "h",
+            "color": value,
+            "color_continuous_scale": scale,
+        },
+        trace={
+            "hovertemplate": "%{y}<br>Sales: %{x:,.2f}<extra></extra>",
+        },
+        # Customer IDs are labels, not numbers to place along an axis.
+        layout={
+            "xaxis_title": "Sales",
+            "yaxis_title": None,
+            "yaxis_type": "category",
+        },
+    )
+
+
+SALES_SCALE = ["#A78BFA", "#7C3AED", "#EC4899"]
+MARKET_SCALE = ["#2DD4BF", "#7C3AED"]
+
+
+def _show_kpis(df, key):
 
     _section(
         "Business Performance",
         "Your key sales indicators for the selected reporting period.",
     )
 
-    k = _calculate_kpis(df)
+    k = _cached_kpis(key, df)
 
     columns = st.columns(5, gap="medium")
 
@@ -1109,9 +1165,9 @@ def _show_kpis(df):
 # OVERVIEW
 # ============================================================
 
-def _overview_tab(df):
+def _overview_tab(df, key):
 
-    _show_kpis(df)
+    _show_kpis(df, key)
 
     if df.empty:
         st.info(
@@ -1121,11 +1177,7 @@ def _overview_tab(df):
 
     left, right = st.columns([1.55, 1], gap="large")
 
-    monthly = (
-        df.groupby("_month", as_index=False)["_revenue"]
-        .sum()
-        .sort_values("_month")
-    )
+    totals = _cached_overview(key, df)
 
     with left:
 
@@ -1134,29 +1186,19 @@ def _overview_tab(df):
             "Monthly sales movement across the selected period.",
         )
 
-        fig = px.area(
-            monthly,
-            x="_month",
-            y="_revenue",
-            markers=True,
-            color_discrete_sequence=["#7C3AED"],
-            labels={
-                "_month": "Month",
-                "_revenue": "Sales",
+        _chart(
+            "area", totals["monthly"], "Monthly Revenue",
+            px_args={
+                "x": "_month",
+                "y": "_revenue",
+                "markers": True,
+                "labels": {"_month": "Month", "_revenue": "Sales"},
             },
-        )
-
-        fig.update_traces(
-            fill="tozeroy",
-            line_width=3,
-            hovertemplate=(
-                "%{x}<br>Sales: %{y:,.2f}<extra></extra>"
-            ),
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Monthly Revenue"),
-            width="stretch",
+            trace={
+                "line": {"color": "#8B5CF6", "width": 3},
+                "hovertemplate": "%{x}<br>Sales: %{y:,.2f}<extra></extra>",
+            },
+            layout={"xaxis_type": "category"},
         )
 
     with right:
@@ -1166,37 +1208,22 @@ def _overview_tab(df):
             "Contribution of leading markets.",
         )
 
-        country = (
-            df.groupby("_country", as_index=False)["_revenue"]
-            .sum()
-        )
-
-        country = (
-            country.sort_values(
-                "_revenue",
-                ascending=False,
-            ).head(7)
-        )
-
-        fig = px.pie(
-            country,
-            names="_country",
-            values="_revenue",
-            hole=.62,
-            color_discrete_sequence=COLORS,
-        )
-
-        fig.update_traces(
-            textposition="inside",
-            textinfo="percent",
-            hovertemplate=(
-                "%{label}<br>Sales: %{value:,.2f}<extra></extra>"
-            ),
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Revenue by Market"),
-            width="stretch",
+        _chart(
+            "pie", totals["markets"], "Revenue by Market",
+            px_args={
+                "names": "_country",
+                "values": "_revenue",
+                "hole": .62,
+                "color_discrete_sequence": COLORS,
+            },
+            trace={
+                "textposition": "inside",
+                "texttemplate": "%{percent:.1%}",
+                "hovertemplate": (
+                    "%{label}<br>Sales: %{value:,.2f}"
+                    "<br>Share: %{percent:.1%}<extra></extra>"
+                ),
+            },
         )
 
     c1, c2 = st.columns(2, gap="large")
@@ -1208,37 +1235,9 @@ def _overview_tab(df):
             "Products ranked by total sales value.",
         )
 
-        products = (
-            df.groupby("_product", as_index=False)["_revenue"]
-            .sum()
-            .nlargest(10, "_revenue")
-            .sort_values("_revenue")
-        )
-
-        fig = px.bar(
-            products,
-            x="_revenue",
-            y="_product",
-            orientation="h",
-            color="_revenue",
-            color_continuous_scale=[
-                "#A78BFA",
-                "#7C3AED",
-                "#EC4899",
-            ],
-            labels={
-                "_product": "Product",
-                "_revenue": "Sales",
-            },
-        )
-
-        fig.update_layout(
-            coloraxis_showscale=False
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Top 10 Products"),
-            width="stretch",
+        _ranking_chart(
+            totals["products"], "_revenue", "_product",
+            "Top 10 Products", SALES_SCALE,
         )
 
     with c2:
@@ -1248,38 +1247,30 @@ def _overview_tab(df):
             "Daily sales totals in the selected reporting period.",
         )
 
-        daily = (
-            df.groupby("_day", as_index=False)["_revenue"]
-            .sum()
-        )
-
-        daily["_day"] = pd.to_datetime(daily["_day"])
-
-        fig = px.line(
-            daily,
-            x="_day",
-            y="_revenue",
-            markers=True,
-            color_discrete_sequence=["#EC4899"],
-            labels={
-                "_day": "Date",
-                "_revenue": "Sales",
+        _chart(
+            "line", totals["daily"], "Daily Sales", 420,
+            px_args={
+                "x": "_day",
+                "y": "_revenue",
+                "markers": show_markers(totals["daily"]),
+                "labels": {"_day": "Date", "_revenue": "Sales"},
+            },
+            trace={
+                "line": {"color": "#EC4899", "width": 2.5},
+                "hovertemplate": (
+                    "%{x|%d %b %Y}<br>Sales: %{y:,.2f}<extra></extra>"
+                ),
             },
         )
 
-        st.plotly_chart(
-            _plot_theme(fig, "Daily Sales"),
-            width="stretch",
-        )
-
-    _show_insights(df)
+    _show_insights(df, key)
 
 
 # ============================================================
 # PRODUCTS AND MARKETS
 # ============================================================
 
-def _products_markets_tab(df):
+def _products_markets_tab(df, key):
 
     if df.empty:
         st.info("No records match the current filters.")
@@ -1287,24 +1278,7 @@ def _products_markets_tab(df):
 
     c1, c2 = st.columns(2, gap="large")
 
-    product_perf = (
-        df.groupby("_product", as_index=False)
-        .agg(
-            Sales=("_revenue", "sum"),
-            Units=("_quantity", "sum"),
-            Orders=("_order", "nunique"),
-        )
-        .sort_values("Sales", ascending=False)
-    )
-
-    market_perf = (
-        df.groupby("_country", as_index=False)
-        .agg(
-            Sales=("_revenue", "sum"),
-            Orders=("_order", "nunique"),
-        )
-        .sort_values("Sales", ascending=False)
-    )
+    product_perf, market_perf = _cached_performance(key, df)
 
     with c1:
 
@@ -1313,26 +1287,9 @@ def _products_markets_tab(df):
             "Sales, units and order reach by product.",
         )
 
-        fig = px.bar(
+        _ranking_chart(
             product_perf.head(15).sort_values("Sales"),
-            x="Sales",
-            y="_product",
-            orientation="h",
-            color="Sales",
-            color_continuous_scale=[
-                "#A78BFA",
-                "#7C3AED",
-                "#EC4899",
-            ],
-        )
-
-        fig.update_layout(
-            coloraxis_showscale=False
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Top 15 Products by Sales"),
-            width="stretch",
+            "Sales", "Product", "Top 15 Products by Sales", SALES_SCALE, 480,
         )
 
     with c2:
@@ -1342,25 +1299,9 @@ def _products_markets_tab(df):
             "Compare sales across countries or regions.",
         )
 
-        fig = px.bar(
+        _ranking_chart(
             market_perf.head(15).sort_values("Sales"),
-            x="Sales",
-            y="_country",
-            orientation="h",
-            color="Sales",
-            color_continuous_scale=[
-                "#2DD4BF",
-                "#7C3AED",
-            ],
-        )
-
-        fig.update_layout(
-            coloraxis_showscale=False
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Top Markets by Sales"),
-            width="stretch",
+            "Sales", "Market", "Top Markets by Sales", MARKET_SCALE, 480,
         )
 
     _section(
@@ -1375,15 +1316,15 @@ def _products_markets_tab(df):
         column_config={
             "Sales": st.column_config.NumberColumn(
                 "Sales",
-                format="%.2f",
+                format=MONEY,
             ),
             "Units": st.column_config.NumberColumn(
                 "Units",
-                format="%.0f",
+                format=WHOLE,
             ),
             "Orders": st.column_config.NumberColumn(
                 "Orders",
-                format="%d",
+                format=WHOLE,
             ),
         },
     )
@@ -1400,8 +1341,9 @@ def _products_markets_tab(df):
         column_config={
             "Sales": st.column_config.NumberColumn(
                 "Sales",
-                format="%.2f",
-            )
+                format=MONEY,
+            ),
+            "Orders": st.column_config.NumberColumn("Orders", format=WHOLE),
         },
     )
 
@@ -1410,47 +1352,20 @@ def _products_markets_tab(df):
 # CUSTOMER INTELLIGENCE
 # ============================================================
 
-def _customers_tab(df):
+def _customers_tab(df, key):
 
     if df.empty:
         st.info("No records match the current filters.")
         return
 
-    known = df[
-        df["_customer"] != "Unknown"
-    ].copy()
+    customer_perf = _cached_customers(key, df)
 
-    if known.empty:
+    if customer_perf is None:
         st.info(
             "Customer IDs are not available in this dataset, "
             "so customer intelligence cannot be calculated."
         )
         return
-
-    customer_perf = (
-        known.groupby("_customer", as_index=False)
-        .agg(
-            Sales=("_revenue", "sum"),
-            Orders=("_order", "nunique"),
-            Units=("_quantity", "sum"),
-            Last_Purchase=("_date", "max"),
-        )
-    )
-
-    customer_perf["Average_Order_Value"] = (
-        customer_perf["Sales"]
-        / customer_perf["Orders"].clip(lower=1)
-    )
-
-    customer_perf["Segment"] = (
-        customer_perf["Orders"].apply(
-            lambda n: (
-                "Repeat customer"
-                if n > 1
-                else "One-time customer"
-            )
-        )
-    )
 
     repeat_count = int(
         (customer_perf["Orders"] > 1).sum()
@@ -1464,12 +1379,7 @@ def _customers_tab(df):
         else 0
     )
 
-    top_customer = (
-        customer_perf.sort_values(
-            "Sales",
-            ascending=False,
-        ).iloc[0]
-    )
+    top_customer = customer_perf.iloc[0]
 
     cols = st.columns(3, gap="medium")
 
@@ -1509,31 +1419,9 @@ def _customers_tab(df):
             "Customers ranked by sales value.",
         )
 
-        top = (
-            customer_perf.nlargest(12, "Sales")
-            .sort_values("Sales")
-        )
-
-        fig = px.bar(
-            top,
-            x="Sales",
-            y="_customer",
-            orientation="h",
-            color="Sales",
-            color_continuous_scale=[
-                "#A78BFA",
-                "#7C3AED",
-                "#EC4899",
-            ],
-        )
-
-        fig.update_layout(
-            coloraxis_showscale=False
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Top 12 Customers"),
-            width="stretch",
+        _ranking_chart(
+            customer_perf.head(12).sort_values("Sales"),
+            "Sales", "_customer", "Top 12 Customers", SALES_SCALE,
         )
 
     with c2:
@@ -1550,20 +1438,25 @@ def _customers_tab(df):
             .reset_index(name="Customers")
         )
 
-        fig = px.pie(
-            segment,
-            names="Customer Type",
-            values="Customers",
-            hole=.58,
-            color_discrete_sequence=[
-                "#2DD4BF",
-                "#EC4899",
-            ],
-        )
-
-        st.plotly_chart(
-            _plot_theme(fig, "Customer Segments"),
-            width="stretch",
+        _chart(
+            "pie", segment, "Customer Segments", 420,
+            px_args={
+                "names": "Customer Type",
+                "values": "Customers",
+                "hole": .58,
+                "color": "Customer Type",
+                "color_discrete_map": {
+                    "Repeat customer": "#2DD4BF",
+                    "One-time customer": "#EC4899",
+                },
+            },
+            trace={
+                "texttemplate": "%{percent:.1%}",
+                "hovertemplate": (
+                    "%{label}<br>Customers: %{value:,}"
+                    "<br>Share: %{percent:.1%}<extra></extra>"
+                ),
+            },
         )
 
     t = _theme()
@@ -1590,20 +1483,20 @@ def _customers_tab(df):
     )
 
     st.dataframe(
-        customer_perf.sort_values(
-            "Sales",
-            ascending=False,
-        ),
+        customer_perf,
         width="stretch",
         hide_index=True,
         column_config={
             "Sales": st.column_config.NumberColumn(
                 "Sales",
-                format="%.2f",
+                format=MONEY,
             ),
+            "_customer": "Customer",
+            "Orders": st.column_config.NumberColumn("Orders", format=WHOLE),
+            "Units": st.column_config.NumberColumn("Units", format=WHOLE),
             "Average_Order_Value": st.column_config.NumberColumn(
                 "Average Order Value",
-                format="%.2f",
+                format=MONEY,
             ),
             "Last_Purchase": st.column_config.DatetimeColumn(
                 "Last Purchase",
@@ -1617,7 +1510,35 @@ def _customers_tab(df):
 # TRANSACTIONS
 # ============================================================
 
-def _transactions_tab(df):
+@st.cache_data(scope="session", max_entries=4, show_spinner=False)
+def _cached_transactions(key, query, _df):
+    display = pd.DataFrame(
+        {
+            "Date": _df["_date"].dt.strftime("%Y-%m-%d %H:%M"),
+            "Order": _df["_order"].astype(str),
+            "Product": _df["_product"].astype(str),
+            "Market": _df["_country"].astype(str),
+            "Customer": _df["_customer"].astype(str),
+            "Quantity": _df["_quantity"],
+            "Unit Price": _df["_unit_price"],
+            "Sales": _df["_revenue"],
+        },
+        index=_df.index,
+    )
+
+    if query:
+        mask = display.astype(str).apply(
+            lambda col: col.str.contains(
+                query, case=False, na=False, regex=False
+            )
+        ).any(axis=1)
+
+        display = display.loc[mask]
+
+    return display
+
+
+def _transactions_tab(df, key):
 
     _section(
         "Transaction Explorer",
@@ -1628,22 +1549,6 @@ def _transactions_tab(df):
         st.info("No records match the current filters.")
         return
 
-    display = pd.DataFrame(
-        {
-            "Date": df["_date"].dt.strftime(
-                "%Y-%m-%d %H:%M"
-            ),
-            "Order": df["_order"].astype(str),
-            "Product": df["_product"].astype(str),
-            "Market": df["_country"].astype(str),
-            "Customer": df["_customer"].astype(str),
-            "Quantity": df["_quantity"],
-            "Unit Price": df["_unit_price"],
-            "Sales": df["_revenue"],
-        },
-        index=df.index,
-    )
-
     query = st.text_input(
         "Search transactions",
         placeholder=(
@@ -1652,18 +1557,7 @@ def _transactions_tab(df):
         key="sa_transaction_search",
     )
 
-    if query.strip():
-
-        mask = display.astype(str).apply(
-            lambda col: col.str.contains(
-                query.strip(),
-                case=False,
-                na=False,
-                regex=False,
-            )
-        ).any(axis=1)
-
-        display = display.loc[mask]
+    display = _cached_transactions(key, query.strip(), df)
 
     st.caption(
         f"{len(display):,} matching transaction lines"
@@ -1677,22 +1571,22 @@ def _transactions_tab(df):
         column_config={
             "Quantity": st.column_config.NumberColumn(
                 "Quantity",
-                format="%.0f",
+                format=WHOLE,
             ),
             "Unit Price": st.column_config.NumberColumn(
                 "Unit Price",
-                format="%.2f",
+                format=MONEY,
             ),
             "Sales": st.column_config.NumberColumn(
                 "Sales",
-                format="%.2f",
+                format=MONEY,
             ),
         },
     )
 
-    csv_bytes = display.to_csv(
-        index=False
-    ).encode("utf-8-sig")
+    csv_bytes = to_csv_bytes(
+        ("transactions", key, query.strip()), display
+    )
 
     st.download_button(
         "Export visible transactions (CSV)",
@@ -1813,14 +1707,14 @@ def _get_insights(df):
     return insights, actions
 
 
-def _show_insights(df):
+def _show_insights(df, key):
 
     _section(
         "AI-Ready Business Observations",
         "Evidence-based observations generated from the selected sales data.",
     )
 
-    insights, actions = _get_insights(df)
+    insights, actions = _cached_insights(key, df)
 
     if not insights:
         st.info(
@@ -2164,7 +2058,7 @@ def _build_pdf(df):
 # REPORTS TAB
 # ============================================================
 
-def _reports_tab(df):
+def _reports_tab(df, key):
 
     _section(
         "Executive Report",
@@ -2177,7 +2071,7 @@ def _reports_tab(df):
         )
         return
 
-    k = _calculate_kpis(df)
+    k = _cached_kpis(key, df)
 
     a, b, c = st.columns(3, gap="medium")
 
@@ -2218,7 +2112,7 @@ def _reports_tab(df):
 
             st.download_button(
                 "Download Executive PDF",
-                _build_pdf(df),
+                _cached_pdf(key, df),
                 "DataVision_AI_Executive_Report.pdf",
                 "application/pdf",
                 type="primary",
@@ -2232,13 +2126,9 @@ def _reports_tab(df):
 
     with right:
 
-        csv_data = (
-            df.drop(
-                columns=["_day"],
-                errors="ignore",
-            )
-            .to_csv(index=False)
-            .encode("utf-8-sig")
+        csv_data = to_csv_bytes(
+            ("analytics", key),
+            df.drop(columns=["_day"], errors="ignore"),
         )
 
         st.download_button(
@@ -2249,7 +2139,7 @@ def _reports_tab(df):
             width="stretch",
         )
 
-    _show_insights(df)
+    _show_insights(df, key)
 
 
 # ============================================================
@@ -2259,6 +2149,12 @@ def _reports_tab(df):
 def show_sales_analytics_page():
 
     _apply_design()
+    apply_polish()
+    _show_analytics_content()
+    render_footer()
+
+
+def _show_analytics_content():
 
     # TOP NAVIGATION & BRAND LOGO
     _top_navigation()
@@ -2405,8 +2301,11 @@ def show_sales_analytics_page():
     # PREPARE ANALYTICS DATA
     # --------------------------------------------------------
 
-    analytics_df, error = _prepare_analytics_data(
-        source_df
+    data_key = dataset_key(source_df)
+
+    analytics_df, error = _cached_analytics_data(
+        data_key,
+        source_df,
     )
 
     if error:
@@ -2428,8 +2327,9 @@ def show_sales_analytics_page():
     # FILTER DATA
     # --------------------------------------------------------
 
-    filtered_df = _filter_panel(
-        analytics_df
+    filtered_df, filter_key = _filter_panel(
+        analytics_df,
+        data_key,
     )
 
     if filtered_df.empty:
@@ -2446,61 +2346,41 @@ def show_sales_analytics_page():
     # ANALYTICS TABS
     # --------------------------------------------------------
 
-    overview, products, customers, transactions, reports = st.tabs(
+    # Streamlit drops the state of widgets that are not drawn, so keep the
+    # transaction search while another tab is open.
+    if "sa_transaction_search" in st.session_state:
+        st.session_state["sa_transaction_search"] = (
+            st.session_state["sa_transaction_search"]
+        )
+
+    # Only the open tab is built, instead of all five on every click.
+    tabs = st.tabs(
         [
             "📊 Overview",
             "📦 Products & Markets",
             "👥 Customers",
             "🧾 Transactions",
             "📄 Reports",
-        ]
+        ],
+        key="sa_tabs",
+        on_change="rerun",
     )
 
-    with overview:
-        _overview_tab(filtered_df)
+    sections = [
+        _overview_tab,
+        _products_markets_tab,
+        _customers_tab,
+        _transactions_tab,
+        _reports_tab,
+    ]
 
-    with products:
-        _products_markets_tab(filtered_df)
-
-    with customers:
-        _customers_tab(filtered_df)
-
-    with transactions:
-        _transactions_tab(filtered_df)
-
-    with reports:
-        _reports_tab(filtered_df)
+    for tab, show_section in zip(tabs, sections):
+        if tab.open:
+            with tab:
+                show_section(filtered_df, filter_key)
 
     # --------------------------------------------------------
     # BOTTOM NAVIGATION
     # --------------------------------------------------------
 
     _bottom_navigation()
-
-    # --------------------------------------------------------
-    # FOOTER
-    # --------------------------------------------------------
-
-    dark = st.session_state.get("dashboard_dark_mode", False)
-    star_color = "#A78BFA" if dark else "#7C3AED"
-    shield_color = "#2DD4BF" if dark else "#10B981"
-    users_color = "#FF69A8" if dark else "#EC4899"
-
-    _render_html(
-        f"""
-        <div class="sa-footer">
-            <span class="sa-footer-brand">
-                {_datavision_logo(22)}
-                <span>DataVision AI</span>
-            </span>
-            {_icon_svg("star", star_color, 14)}
-            <span>Smarter Data, Sharper Decisions.</span>
-            <span class="sa-footer-sep">&bull;</span>
-            {_icon_svg("shield", shield_color, 14)}
-            <span>&copy; 2026 DataVision AI</span>
-            <span class="sa-footer-sep">&bull;</span>
-            {_icon_svg("users", users_color, 14)}
-            <span>Developed by <strong>Hareem &amp; Eshaal</strong></span>
-        </div>
-        """
-    )
