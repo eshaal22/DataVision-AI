@@ -5,6 +5,7 @@ import html
 import pandas as pd
 import streamlit as st
 
+from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
 from frontend.components.ui import (
     MONEY,
@@ -761,11 +762,7 @@ def _prepare_analytics_data(source_df):
         errors="coerce",
     )
 
-    df["_date"] = pd.to_datetime(
-        df[date_col],
-        errors="coerce",
-        dayfirst=True,
-    )
+    df["_date"] = parse_dates(df[date_col])
 
     if invoice_col:
 

@@ -6,8 +6,9 @@ import pandas as pd
 import streamlit as st
 
 from backend.authentication import logout_user
+from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key
-from frontend.components.ui import apply_polish, render_footer
+from frontend.components.ui import apply_polish, render_footer, render_html
 
 
 NAV_ITEMS = [
@@ -22,9 +23,10 @@ NAV_ITEMS = [
 
 ICON_PATHS = {
     "money": '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
-    "box": '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+    "rows": '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    "calendar": '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    "upload": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
     "users": '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
-    "avg": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 14l3-3 2 2 4-4"/>',
     "chart": '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     "trend": '<path d="M22 7l-8.5 8.5-5-5L2 17M16 7h6v6"/>',
     "spark": '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>',
@@ -32,47 +34,55 @@ ICON_PATHS = {
 }
 
 KPIS = [
+    ("Total Records", "rows"),
     ("Total Revenue", "money"),
-    ("Total Orders", "box"),
-    ("Active Customers", "users"),
-    ("Average Order Value", "avg"),
+    ("Unique Customers", "users"),
+    ("Date Range", "calendar"),
 ]
 
+# Page, button key, icon, description, button label.
 MODULES = [
+    (
+        "Data Upload",
+        "dashboard_upload_dataset",
+        "upload",
+        "Add your sales file from Excel or CSV. This is where everything starts.",
+        "Upload Dataset",
+    ),
     (
         "Data Cleaning",
         "open_data_cleaning",
         "file",
-        "Review uploaded sales records, identify issues, and prepare reliable data for analysis.",
-        ("Duplicate records", "Returns review", "Clean sales data"),
+        "Find repeated, cancelled or incomplete sales and set them aside.",
+        "Open Data Cleaning",
     ),
     (
         "Sales Analytics",
         "open_sales_analytics",
         "chart",
-        "Analyze top-performing products, daily revenue trends, and monthly sales growth.",
-        ("Top products", "Revenue trends", "Monthly growth"),
+        "See your best-selling products, busiest days and monthly sales.",
+        "Open Sales Analytics",
     ),
     (
         "Sales Forecasting",
         "open_sales_forecasting",
         "trend",
-        "Project upcoming demand to guide inventory planning and stock allocation.",
-        ("Demand projections", "Stock planning", "Seasonal shifts"),
+        "Get an estimate of upcoming sales so you can plan your stock.",
+        "Open Sales Forecasting",
     ),
     (
         "Customer Segmentation",
         "open_customer_segmentation",
         "users",
-        "Identify repeat buyers, first-time customers, and high-value accounts.",
-        ("Repeat buyers", "New shoppers", "VIP cohorts"),
+        "Know your top spenders, regular buyers and customers drifting away.",
+        "Open Customer Segmentation",
     ),
     (
         "Business Insights",
         "open_business_insights",
         "spark",
-        "Review structured findings and practical growth opportunities for your store.",
-        ("Key findings", "Action items", "Growth plays"),
+        "Read simple findings about your store and ideas to help it grow.",
+        "Open Business Insights",
     ),
 ]
 
@@ -83,7 +93,7 @@ THEMES = {
         "soft": "#EFEBF9",
         "ink": "#18132B",
         "muted": "#5E5775",
-        "line": "#E1DCF0",
+        "line": "#D3C9EA",
         "accent": "#6A38D0",
         "accent_alt": "#D63A7A",
         "side": "#1B1133",
@@ -96,11 +106,11 @@ THEMES = {
     },
     True: {
         "bg": "#090612",
-        "surface": "#130D24",
+        "surface": "#150E29",
         "soft": "#1D1436",
         "ink": "#F6F3FF",
-        "muted": "#A99EC9",
-        "line": "#2A1F4A",
+        "muted": "#B9AFD6",
+        "line": "#3B2D66",
         "accent": "#9D7BFF",
         "accent_alt": "#FF6BA6",
         "side": "#07040E",
@@ -125,6 +135,10 @@ html body .stApp {
 
 header[data-testid="stHeader"] {
     background: transparent;
+}
+
+[data-testid="stExpandSidebarButton"] * {
+    color: var(--muted) !important;
 }
 
 div[data-testid="stDecoration"], #MainMenu, .stAppDeployButton {
@@ -240,9 +254,9 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     background: var(--hero);
     color: #FFFFFF;
     border-radius: 20px;
-    padding: 32px 36px;
+    padding: 26px 30px;
     border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-    box-shadow: 0 14px 30px rgba(8, 4, 20, .35);
+    box-shadow: 0 8px 20px rgba(8, 4, 20, .18);
 }
 
 .dv-hero-pill {
@@ -258,7 +272,42 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     margin-bottom: 10px;
 }
 
+.dv-hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.dv-hero-top .dv-hero-pill {
+    margin: 0;
+}
+
+.dv-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px;
+    border: 1px solid rgba(255, 255, 255, .24);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .1);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.dv-status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #C9BDE6;
+}
+
+.dv-status.uploaded i { background: #FFAD42; }
+.dv-status.cleaned i { background: #38E8D1; }
+
 .dv-hero h1 {
+    overflow-wrap: anywhere;
     font-size: clamp(25px, 3.2vw, 35px);
     font-weight: 800;
     letter-spacing: -.03em;
@@ -280,7 +329,7 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    height: 98px;
+    height: 84px;
     flex: none;
 }
 
@@ -295,18 +344,14 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
 }
 
 .dv-head {
-    margin: 12px 0 0;
-    padding: 16px 22px;
-    border-left: 5px solid var(--accent);
-    background: linear-gradient(90deg, var(--soft), var(--surface) 65%);
-    border-top: 1px solid var(--outline);
-    border-right: 1px solid var(--outline);
-    border-bottom: 1px solid var(--outline);
-    border-radius: 14px;
+    margin: 10px 0 0;
+    padding: 1px 0 1px 13px;
+    border-left: 4px solid var(--accent);
+    border-radius: 3px;
 }
 
 .dv-head h2 {
-    font-size: 21px;
+    font-size: 19px;
     font-weight: 800;
     letter-spacing: -.02em;
     color: var(--ink);
@@ -317,24 +362,23 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
 .dv-head p {
     font-size: 13.5px;
     color: var(--muted);
-    margin: 3px 0 0;
+    margin: 1px 0 0;
 }
 
 .dv-kpi {
     background: var(--surface);
     border: 1.5px solid var(--outline);
     border-radius: 16px;
-    padding: 18px 20px;
-    min-height: 138px;
-    box-shadow: 0 6px 18px rgba(6, 3, 15, .18);
+    padding: 15px 18px;
+    box-shadow: 0 2px 8px rgba(6, 3, 15, .06);
     transition: transform .18s ease, border-color .18s ease,
                 box-shadow .18s ease;
 }
 
 .dv-kpi:hover {
-    transform: translateY(-4px);
+    transform: translateY(-3px);
     border-color: var(--accent);
-    box-shadow: 0 12px 24px color-mix(in srgb, var(--accent) 24%, transparent);
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .dv-kpi-top {
@@ -342,7 +386,8 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    min-height: 36px;
+    min-height: 40px;
+    line-height: 1.3;
     font-size: 13.5px;
     font-weight: 700;
     color: var(--muted);
@@ -366,8 +411,24 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     font-weight: 800;
     color: var(--ink);
     line-height: 1.25;
-    margin: 4px 0;
+    min-height: 38px;
+    margin: 2px 0;
     overflow-wrap: anywhere;
+}
+
+.dv-kpi b.text {
+    display: flex;
+    align-items: center;
+    font-size: clamp(15px, 1.35vw, 18px);
+}
+
+.dv-kpi.empty {
+    border-style: dashed;
+    box-shadow: none;
+}
+
+.dv-kpi.empty b {
+    color: var(--muted);
 }
 
 .dv-kpi small {
@@ -375,20 +436,24 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     font-size: 12px;
 }
 
-.dv-tool {
+.stApp [class*="st-key-dv_card_"] {
+    gap: 14px !important;
+    padding: 18px;
     background: var(--surface);
     border: 1.5px solid var(--outline);
-    border-radius: 18px;
-    padding: 22px 24px;
-    min-height: 214px;
-    box-shadow: 0 6px 18px rgba(6, 3, 15, .18);
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(6, 3, 15, .06);
     transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
 
-.dv-tool:hover {
-    transform: translateY(-4px);
+.stApp [class*="st-key-dv_card_"]:hover {
+    transform: translateY(-3px);
     border-color: var(--accent);
-    box-shadow: 0 12px 24px color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.stApp [class*="st-key-dv_card_"] > :last-child {
+    margin-top: auto;
 }
 
 .dv-icon {
@@ -407,7 +472,7 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     font-size: 17.5px;
     font-weight: 800;
     color: var(--ink);
-    margin: 14px 0 4px;
+    margin: 12px 0 3px;
     padding: 0;
 }
 
@@ -415,56 +480,7 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     font-size: 13.5px;
     color: var(--muted);
     line-height: 1.55;
-    min-height: 42px;
-    margin: 0 0 12px;
-}
-
-.dv-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-}
-
-.dv-tags span {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--ink);
-    background: var(--soft);
-    border: 1px solid var(--outline);
-    border-radius: 6px;
-    padding: 4px 9px;
-}
-
-.dv-file {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-top: 14px;
-    padding: 20px 22px;
-    border: 1.5px dashed var(--accent);
-    border-radius: 16px;
-    background: linear-gradient(90deg, var(--soft), var(--surface) 75%);
-}
-
-.dv-file strong {
-    color: var(--ink);
-    font-size: 16px;
-}
-
-.dv-file div div {
-    color: var(--muted);
-    font-size: 13.5px;
-}
-
-html body .stApp .st-key-dashboard_upload_dataset button {
-    background: linear-gradient(95deg, #6A38D0, #D63A7A);
-    border-color: transparent;
-    color: #FFFFFF;
-}
-
-html body .stApp .st-key-dashboard_upload_dataset button:hover {
-    background: linear-gradient(95deg, #7B48E2, #E64988);
-    color: #FFFFFF;
+    margin: 0;
 }
 
 .dv-brand:not(.dv-side) {
@@ -496,7 +512,7 @@ html body [data-testid="stMainBlockContainer"] {
 }
 
 [data-testid="stMain"] [data-testid="stVerticalBlock"] {
-    gap: 1.3rem !important;
+    gap: 1rem !important;
 }
 
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
@@ -553,7 +569,7 @@ section[data-testid="stSidebar"] {
 # ==================================================
 
 def _render(markup: str):
-    st.markdown(markup, unsafe_allow_html=True)
+    render_html(markup)
 
 
 def _svg_img(svg_code: str, width: int, height: int) -> str:
@@ -596,12 +612,17 @@ def _datavision_logo(size: int = 34) -> str:
     return _svg_img(svg, size, size)
 
 
-def _svg_icon(kind: str, size: int = 19) -> str:
-    return (
-        f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
-        'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
-        f'stroke-linejoin="round" aria-hidden="true">'
-        f'{ICON_PATHS.get(kind, ICON_PATHS["chart"])}</svg>'
+def _svg_icon(kind: str, size: int = 19, color: str = "accent") -> str:
+    """An icon in a theme colour. st.html removes inline SVG, so use an image."""
+
+    stroke = THEMES[bool(st.session_state.get("dashboard_dark_mode"))][color]
+
+    return _svg_img(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        f'stroke="{stroke}" stroke-width="2" stroke-linecap="round" '
+        f'stroke-linejoin="round">{ICON_PATHS[kind]}</svg>',
+        size,
+        size,
     )
 
 
@@ -626,13 +647,8 @@ def _find_column(df, possible_names):
     return None
 
 
-def _calculate_dashboard_kpis(df):
-    """
-    Calculate dashboard KPIs from the cleaned dataset.
-
-    Returns:
-        Dictionary containing revenue, orders, customers and AOV.
-    """
+def _summarise_dataset(df):
+    """Total records, revenue, unique customers and date range."""
 
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         return None
@@ -646,95 +662,48 @@ def _calculate_dashboard_kpis(df):
             "total_revenue",
             "amount",
             "total_amount",
-            "totalprice",
             "total_price",
         ],
     )
-
-    quantity_col = _find_column(
-        df,
-        ["quantity", "qty", "items"],
+    quantity_col = _find_column(df, ["quantity", "qty", "items"])
+    price_col = _find_column(df, ["unit_price", "price", "selling_price"])
+    customer_col = _find_column(df, ["customer_id", "client_id", "customer"])
+    date_col = _find_column(
+        df, ["invoice_date", "order_date", "date", "transaction_date"]
     )
 
-    price_col = _find_column(
-        df,
-        ["unitprice", "unit_price", "price", "selling_price"],
-    )
+    revenue = None
 
-    order_col = _find_column(
-        df,
-        [
-            "invoiceno",
-            "invoice_no",
-            "order_id",
-            "orderid",
-            "order_number",
-        ],
-    )
-
-    customer_col = _find_column(
-        df,
-        [
-            "customerid",
-            "customer_id",
-            "customer id",
-            "client_id",
-        ],
-    )
-
-    # Calculate revenue
     if revenue_col is not None:
-        revenue = pd.to_numeric(
-            df[revenue_col],
-            errors="coerce",
-        ).fillna(0).sum()
-
+        revenue = pd.to_numeric(df[revenue_col], errors="coerce").sum()
     elif quantity_col is not None and price_col is not None:
-        quantity = pd.to_numeric(
-            df[quantity_col],
-            errors="coerce",
-        ).fillna(0)
+        revenue = (
+            pd.to_numeric(df[quantity_col], errors="coerce")
+            * pd.to_numeric(df[price_col], errors="coerce")
+        ).sum()
 
-        price = pd.to_numeric(
-            df[price_col],
-            errors="coerce",
-        ).fillna(0)
+    first_date = last_date = None
 
-        revenue = (quantity * price).sum()
+    if date_col is not None:
+        dates = parse_dates(df[date_col]).dropna()
 
-    else:
-        revenue = None
-
-    # Calculate orders
-    if order_col is not None:
-        orders = df[order_col].dropna().nunique()
-    else:
-        # Without an order ID, rows are only a proxy for orders.
-        orders = len(df)
-
-    # Calculate active customers
-    if customer_col is not None:
-        active_customers = df[customer_col].dropna().nunique()
-    else:
-        active_customers = None
-
-    # Calculate average order value
-    if revenue is not None and orders > 0:
-        average_order_value = revenue / orders
-    else:
-        average_order_value = None
+        if not dates.empty:
+            first_date, last_date = dates.min(), dates.max()
 
     return {
+        "records": len(df),
         "revenue": revenue,
-        "orders": orders,
-        "customers": active_customers,
-        "average_order_value": average_order_value,
+        "customers": (
+            df[customer_col].nunique() if customer_col is not None else None
+        ),
+        "first_date": first_date,
+        "last_date": last_date,
     }
 
 
 @st.cache_data(scope="session", max_entries=4, show_spinner=False)
-def _cached_dashboard_kpis(key, _df):
-    return _calculate_dashboard_kpis(_df)
+def _cached_summary(key, _df):
+    return _summarise_dataset(_df)
 
 
 def _format_currency(value):
@@ -749,6 +718,57 @@ def _format_number(value):
         return "N/A"
 
     return f"{value:,.0f}"
+
+
+def _format_date_range(first, last):
+    if first is None or last is None:
+        return "N/A"
+
+    start = f"{first.day} {first:%b}"
+
+    if first.year != last.year:
+        start += f" {first.year}"
+
+    return f"{start} – {last.day} {last:%b %Y}"
+
+
+# ==================================================
+# DATASET STATUS
+# ==================================================
+
+def _has_records(df):
+    return isinstance(df, pd.DataFrame) and not df.empty
+
+
+def _dataset_stage():
+    """Return "empty", "uploaded", "outdated" or "cleaned".
+
+    "outdated" means a different file was uploaded after the last cleaning.
+    """
+
+    uploaded = st.session_state.get("uploaded_dataset")
+
+    if _has_records(st.session_state.get("cleaned_sales_dataset")):
+        cleaned_key = st.session_state.get("cleaning_dataset_key")
+
+        if (
+            cleaned_key
+            and _has_records(uploaded)
+            and dataset_key(uploaded) not in cleaned_key
+        ):
+            return "outdated"
+
+        return "cleaned"
+
+    return "uploaded" if _has_records(uploaded) else "empty"
+
+
+STATUS_BADGES = {
+    "empty": ("", "No Dataset Uploaded"),
+    "uploaded": ("uploaded", "Dataset Ready"),
+    "outdated": ("uploaded", "Dataset Ready"),
+    "cleaned": ("cleaned", "Cleaned & Ready"),
+}
 
 
 # ==================================================
@@ -844,68 +864,60 @@ def _render_sidebar(display_name: str, initials: str):
         )
 
 
-def _render_module(
-    page: str,
-    key: str,
-    icon: str,
-    description: str,
-    tags: tuple,
-):
-    safe_page = html.escape(page)
-    safe_description = html.escape(description)
+def _render_module(page: str, key: str, icon: str, description: str, button: str):
+    card_key = f"dv_card_{page.lower().replace(' ', '_')}"
 
-    tag_html = "".join(
-        f"<span>{html.escape(tag)}</span>"
-        for tag in tags
-    )
+    with st.container(key=card_key, height="stretch"):
+        _render(
+            '<div class="dv-tool">'
+            f'<div class="dv-icon">{_svg_icon(icon, 21)}</div>'
+            f'<h3>{html.escape(page)}</h3>'
+            f'<p>{html.escape(description)}</p>'
+            '</div>'
+        )
 
-    _render(
-        '<div class="dv-tool">'
-        f'<div class="dv-icon">{_svg_icon(icon, 21)}</div>'
-        f'<h3>{safe_page}</h3>'
-        f'<p>{safe_description}</p>'
-        f'<div class="dv-tags">{tag_html}</div>'
-        '</div>'
-    )
+        if st.button(button, key=key, width="stretch"):
+            _navigate(page)
 
-    if st.button(
-        f"Open {page}",
-        key=key,
-        width="stretch",
+
+def _render_kpi_cards(summary, stage: str):
+    """Show the dataset summary, or placeholders until there is one."""
+
+    if summary is None:
+        prompt = (
+            "Upload your sales data to see this"
+            if stage == "empty"
+            else "Clean your data to see this"
+        )
+        cards = [("—", prompt)] * len(KPIS)
+    else:
+        first, last = summary["first_date"], summary["last_date"]
+        days = (last.normalize() - first.normalize()).days + 1 if first else 0
+
+        cards = [
+            (_format_number(summary["records"]), "Clean sales records"),
+            (_format_currency(summary["revenue"]), "Total value of those sales"),
+            (_format_number(summary["customers"]), "Different customers who bought"),
+            (
+                _format_date_range(first, last),
+                f"{days:,} day{'s' if days != 1 else ''} of sales"
+                if days
+                else "No dates found in your data",
+            ),
+        ]
+
+    for col, (label, icon), (value, note) in zip(
+        st.columns(4, gap="small"), KPIS, cards
     ):
-        _navigate(page)
+        text_value = summary is not None and label == "Date Range"
 
-
-def _render_kpi_cards(kpis):
-    """Display calculated KPI values in the dashboard cards."""
-
-    values = [
-        _format_currency(kpis["revenue"]),
-        _format_number(kpis["orders"]),
-        _format_number(kpis["customers"]),
-        _format_currency(kpis["average_order_value"]),
-    ]
-
-    descriptions = [
-        "Revenue from available sales records",
-        "Unique orders in your dataset",
-        "Unique identified customers",
-        "Revenue divided by total orders",
-    ]
-
-    for col, (label, icon), value, description in zip(
-        st.columns(4, gap="medium"),
-        KPIS,
-        values,
-        descriptions,
-    ):
         with col:
             _render(
-                '<div class="dv-kpi">'
+                f'<div class="dv-kpi{" empty" if summary is None else ""}">'
                 f'<div class="dv-kpi-top"><span>{html.escape(label)}</span>'
                 f'<span class="dv-kpi-icon">{_svg_icon(icon, 16)}</span></div>'
-                f'<b>{value}</b>'
-                f'<small>{html.escape(description)}</small>'
+                f'<b{" class=text" if text_value else ""}>{html.escape(value)}</b>'
+                f'<small>{html.escape(note)}</small>'
                 '</div>'
             )
 
@@ -927,8 +939,11 @@ def show_dashboard_page():
 
     is_dark = st.session_state["dashboard_dark_mode"]
 
+    profile = st.session_state.get("user_profile") or {}
+
     raw_name = (
-        user.get("full_name")
+        profile.get("full_name")
+        or user.get("full_name")
         or user.get("username")
         or (user.get("email") or "Store Owner").split("@")[0]
     )
@@ -961,7 +976,7 @@ def show_dashboard_page():
 
     brand_col, theme_col, logout_col = st.columns(
         [5, 1.3, 1.1],
-        gap="medium",
+        gap="small",
         vertical_alignment="center",
     )
 
@@ -993,6 +1008,9 @@ def show_dashboard_page():
     # HERO
     # --------------------------------------------------
 
+    stage = _dataset_stage()
+    status_class, status_label = STATUS_BADGES[stage]
+
     bars = "".join(
         f'<i style="height:{height}%"></i>'
         for height in (34, 52, 45, 70, 62, 100)
@@ -1000,7 +1018,10 @@ def show_dashboard_page():
 
     _render(
         '<div class="dv-hero">'
-        f'<div><span class="dv-hero-pill">Retail Analytics Workspace</span>'
+        '<div><div class="dv-hero-top">'
+        '<span class="dv-hero-pill">Retail Analytics Workspace</span>'
+        f'<span class="dv-status {status_class}"><i></i>'
+        f'{html.escape(status_label)}</span></div>'
         f'<h1>Welcome back, {display_name}</h1>'
         '<p>Turn everyday sales records into clear decisions. Monitor revenue, '
         'forecast demand, segment buyers, and review practical store insights.'
@@ -1015,69 +1036,35 @@ def show_dashboard_page():
 
     cleaned_df = st.session_state.get("cleaned_sales_dataset")
 
-    kpis = (
-        _cached_dashboard_kpis(dataset_key(cleaned_df), cleaned_df)
-        if isinstance(cleaned_df, pd.DataFrame)
+    summary = (
+        _cached_summary(dataset_key(cleaned_df), cleaned_df)
+        if _has_records(cleaned_df)
         else None
     )
 
     _section_head(
-        "Performance summary",
-        "Your key business metrics, calculated from your cleaned sales dataset.",
+        "Your business at a glance",
+        "These numbers are from your previous file. Clean the new one to update them."
+        if stage == "outdated"
+        else "Key numbers from your cleaned sales data.",
     )
-
-    if kpis is not None:
-        _render_kpi_cards(kpis)
-    else:
-        for col, (label, icon) in zip(st.columns(4, gap="medium"), KPIS):
-            with col:
-                _render(
-                    '<div class="dv-kpi">'
-                    f'<div class="dv-kpi-top"><span>{html.escape(label)}</span>'
-                    f'<span class="dv-kpi-icon">{_svg_icon(icon, 16)}</span></div>'
-                    '<b>--</b>'
-                    '<small>Upload and clean your dataset to view this metric.</small>'
-                    '</div>'
-                )
+    _render_kpi_cards(summary, stage)
 
     # --------------------------------------------------
-    # ANALYTICS MODULES
+    # MODULES
     # --------------------------------------------------
 
     _section_head(
-        "Analytics modules",
-        "Open a module for detailed reports, forecasts, and recommendations.",
+        "Explore your workspace",
+        "Choose where you want to go.",
     )
 
-    for start in range(0, len(MODULES), 2):
-        module_row = MODULES[start:start + 2]
-
+    for start in range(0, len(MODULES), 3):
         for col, module in zip(
-            st.columns(2, gap="medium"),
-            module_row,
+            st.columns(3, gap="small"), MODULES[start:start + 3]
         ):
             with col:
                 _render_module(*module)
-
-    # --------------------------------------------------
-    # DATASET UPLOAD
-    # --------------------------------------------------
-
-    _render(
-        '<div class="dv-file">'
-        f'{_datavision_logo(38)}'
-        '<div><strong>Dataset source</strong>'
-        '<div>Upload a CSV or Excel sales file to generate '
-        'reports, forecasts, and insights.</div></div>'
-        '</div>'
-    )
-
-    if st.button(
-        "Upload Dataset",
-        key="dashboard_upload_dataset",
-        width="stretch",
-    ):
-        _navigate("Data Upload")
 
     # --------------------------------------------------
     # FOOTER

@@ -3,6 +3,7 @@ import html
 import pandas as pd
 import streamlit as st
 
+from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
 from frontend.components.ui import (
     MONEY,
@@ -118,12 +119,7 @@ def _prepare_business_data(df):
         raise ValueError("No positive sales records were found.")
 
     if date_col is not None:
-        data["_date"] = pd.to_datetime(
-            data[date_col],
-            errors="coerce",
-            format="mixed",
-            dayfirst=True,
-        )
+        data["_date"] = parse_dates(data[date_col])
     else:
         data["_date"] = pd.NaT
 

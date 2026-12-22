@@ -4,6 +4,7 @@ import html
 import pandas as pd
 import streamlit as st
 
+from backend.dates import parse_dates
 from backend.performance import timed_operation
 from backend.authentication import (
     get_current_user_id,
@@ -812,10 +813,7 @@ def _prepare_cleaning(df):
 
     if date_col is not None:
 
-        parsed_dates = pd.to_datetime(
-            working[date_col],
-            errors="coerce",
-        )
+        parsed_dates = parse_dates(working[date_col])
 
         missing_date_mask = (
             parsed_dates.isna()

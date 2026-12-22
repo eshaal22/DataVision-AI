@@ -101,6 +101,40 @@ _TOKENS = {
 }
 
 _BASE_CSS = """
+.stApp, .stApp :is(h1, h2, h3, h4, p, li, label, input, button, small, strong, b),
+.stApp :is([class^="seg-"], [class^="sf-"], [class^="sa-"], [class^="bi-"],
+    [class^="dc-"], [class^="up-"], [class^="dv-"]) {
+    font-family: 'Manrope', sans-serif !important;
+}
+.stApp [data-testid="stCaptionContainer"] {
+    opacity: 1;
+    color: var(--dvx-muted) !important;
+}
+.stApp [data-testid="stCaptionContainer"] p { color: var(--dvx-muted) !important; }
+.stApp [data-testid="stMain"] hr {
+    margin: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--dvx-line) !important;
+}
+.stApp [data-testid="stTextInputRootElement"],
+.stApp [data-testid="stTextInput"] input {
+    background-color: var(--dvx-surface) !important;
+}
+.stApp .sa-kpi-label { letter-spacing: .03em; line-height: 1.25; }
+.stApp [role="tablist"] { gap: 8px; }
+.stApp [data-testid="stTab"] {
+    padding: 10px 14px;
+    border-radius: 10px 10px 0 0;
+    transition: background-color .18s ease;
+}
+.stApp [data-testid="stTab"] p {
+    color: var(--dvx-muted) !important;
+    font-weight: 700;
+}
+.stApp [data-testid="stTab"]:hover { background: var(--dvx-soft); }
+.stApp [data-testid="stTab"]:hover p { color: var(--dvx-ink) !important; }
+.stApp [data-testid="stTab"][aria-selected="true"] { background: var(--dvx-soft); }
+.stApp [data-testid="stTab"][aria-selected="true"] p { color: var(--dvx-accent) !important; }
 .stApp [class*="-kpi-value"], .stApp [class*="-card-value"],
 .stApp .dv-kpi b, .stApp .up-metric b, .stApp .dc-breakdown-number,
 .stApp .dc-dataset-value, .stApp [data-testid="stMetricValue"] {
@@ -142,7 +176,12 @@ _BASE_CSS = """
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
 }
-.stApp [data-testid="stPlotlyChart"] { overflow: hidden; }
+/* The content fills this box exactly, so padding would cut off axis titles. */
+.stApp :is([data-testid="stPlotlyChart"], [data-testid="stDataFrame"]) {
+    overflow: hidden;
+    padding: 0 !important;
+}
+.stApp [data-testid="stHeader"] { background: transparent !important; }
 .dvx-footer {
     display: flex;
     align-items: center;
@@ -170,22 +209,19 @@ _BASE_CSS = """
 # The app's dark mode is a session switch, while Streamlit's own theme stays
 # light. These rules cover the native widgets that would otherwise stay light.
 _DARK_CSS = """
-.stApp [data-testid="stMain"] :is([data-testid="stCaptionContainer"],
-    [data-testid="stCaptionContainer"] p) { color: var(--dvx-muted) !important; }
 .stApp [data-testid="stMain"] [data-testid="stMarkdownContainer"] :is(li, strong) {
     color: var(--dvx-ink);
 }
 .stApp [data-testid="stMain"] [data-testid="stMarkdownContainer"] > p { color: inherit; }
 .stApp [data-testid="stWidgetLabel"] p { color: var(--dvx-ink) !important; }
-.stApp :is([data-baseweb="select"], [data-baseweb="input"],
-    [data-baseweb="base-input"]) > div,
-.stApp :is([data-testid="stTextInput"], [data-testid="stDateInput"]) input,
-.stApp :is([data-testid="stTextInputRootElement"], [data-baseweb="input"],
+.stApp [data-testid="stTextInput"] input,
+.stApp :is([data-testid="stTextInputRootElement"], [data-testid="stDateInputField"],
     [data-testid="stSelectbox"] [role="group"]) {
     background-color: var(--dvx-soft) !important;
     border-color: var(--dvx-line) !important;
     color: var(--dvx-ink) !important;
 }
+.stApp [data-testid="stDateInputField"] :is(div, span, svg, button),
 .stApp [data-testid="stSelectbox"] :is(input, div, svg) { color: var(--dvx-ink) !important; }
 .stApp input::placeholder { color: var(--dvx-muted) !important; opacity: .85; }
 .stApp :is([data-testid="stSlider"], [data-testid="stSelectSlider"])

@@ -8,6 +8,7 @@ import re
 import pandas as pd
 import streamlit as st
 
+from backend.dates import parse_dates
 from backend.authentication import restore_user_dataset
 from backend.performance import timed_operation
 from database.supabase_client import get_supabase
@@ -806,10 +807,7 @@ def _business_summary(df):
 
     if date_col is not None:
 
-        dates = pd.to_datetime(
-            df[date_col],
-            errors="coerce"
-        ).dropna()
+        dates = parse_dates(df[date_col]).dropna()
 
         if not dates.empty:
             date_range = (

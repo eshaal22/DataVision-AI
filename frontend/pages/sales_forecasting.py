@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
 from frontend.components.ui import (
     MONEY,
@@ -375,11 +376,7 @@ def fallback_daily_sales(df):
     if date_col is None:
         raise ValueError("No date column found in your file.")
 
-    dates = pd.to_datetime(
-        df[date_col],
-        errors="coerce",
-        dayfirst=True,
-    )
+    dates = parse_dates(df[date_col])
 
     if revenue_col is not None:
         sales = pd.to_numeric(df[revenue_col], errors="coerce")

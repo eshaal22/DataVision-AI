@@ -1,6 +1,8 @@
 
 import pandas as pd
 
+from backend.dates import parse_dates
+
 
 DATE_COLUMNS = [
     "InvoiceDate",
@@ -126,10 +128,7 @@ def validate_dataset(data):
     valid_dates = 0
 
     if date_column is not None:
-        parsed_dates = pd.to_datetime(
-            df[date_column],
-            errors="coerce",
-        )
+        parsed_dates = parse_dates(df[date_column])
 
         valid_dates = int(parsed_dates.notna().sum())
 

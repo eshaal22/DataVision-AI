@@ -4,6 +4,8 @@ import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 
+from backend.dates import parse_dates
+
 
 # ---------------------------------------------------------
 # Find columns even when names are slightly different
@@ -107,9 +109,7 @@ def prepare_customer_data(df):
     has_dates = False
 
     if date_col is not None:
-        data["_date"] = pd.to_datetime(
-            data[date_col], errors="coerce", dayfirst=True
-        )
+        data["_date"] = parse_dates(data[date_col])
         has_dates = data["_date"].notna().any()
 
     # Build customer-level purchase summary.

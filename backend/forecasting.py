@@ -1,6 +1,8 @@
 
 import pandas as pd
 
+from backend.dates import parse_dates
+
 
 DATE_COLUMNS = [
     "InvoiceDate",
@@ -103,12 +105,7 @@ def prepare_daily_sales(data: pd.DataFrame):
         )
 
     # Parse dates.
-    # UCI Online Retail uses month-first dates.
-    df[date_column] = pd.to_datetime(
-        df[date_column],
-        errors="coerce",
-        format="mixed",
-    )
+    df[date_column] = parse_dates(df[date_column])
 
     df = df.dropna(subset=[date_column]).copy()
 
