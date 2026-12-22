@@ -6,13 +6,8 @@ load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
 import streamlit as st
 
 from backend.authentication import init_auth_state
-from frontend.pages.dashboard import show_dashboard_page
 from frontend.pages.login import show_login_page
 from frontend.pages.register import show_register_page
-from frontend.pages.sales_analytics import show_sales_analytics_page
-from frontend.pages.sales_forecasting import show_sales_forecasting_page
-from frontend.pages.customer_segmentation import show_customer_segmentation_page
-from frontend.pages.business_insights import show_business_insights_page
 
 
 def _configure_app() -> None:
@@ -80,6 +75,7 @@ def main() -> None:
 
     elif current_page == "Dashboard":
         if _require_login():
+            from frontend.pages.dashboard import show_dashboard_page
             show_dashboard_page()
 
     elif current_page == "Data Upload":
@@ -94,18 +90,22 @@ def main() -> None:
 
     elif current_page == "Sales Analytics":
         if _require_login():
+            from frontend.pages.sales_analytics import show_sales_analytics_page
             show_sales_analytics_page()
 
     elif current_page == "Sales Forecasting":
         if _require_login():
+            from frontend.pages.sales_forecasting import show_sales_forecasting_page
             show_sales_forecasting_page()
 
     elif current_page == "Customer Segmentation":
         if _require_login():
+            from frontend.pages.customer_segmentation import show_customer_segmentation_page
             show_customer_segmentation_page()
 
     elif current_page == "Business Insights":
         if _require_login():
+            from frontend.pages.business_insights import show_business_insights_page
             show_business_insights_page()
 
     else:

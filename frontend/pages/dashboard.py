@@ -6,6 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from backend.authentication import logout_user
+from frontend.components.data_cache import dataset_key
+from frontend.components.ui import apply_polish, render_footer
 
 
 NAV_ITEMS = [
@@ -465,26 +467,6 @@ html body .stApp .st-key-dashboard_upload_dataset button:hover {
     color: #FFFFFF;
 }
 
-.dv-footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 9px;
-    margin-top: 24px;
-    padding: 15px 18px;
-    border: 1.5px solid var(--outline);
-    border-radius: 14px;
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 13px;
-}
-
-.dv-footer strong {
-    color: var(--ink);
-    font-weight: 800;
-}
-
 .dv-brand:not(.dv-side) {
     background: var(--surface);
     padding: 6px 14px 6px 8px;
@@ -609,18 +591,6 @@ def _datavision_logo(size: int = 34) -> str:
         <circle cx="24" cy="18" r="2.2" fill="#42D8C5"/>
         <circle cx="33.5" cy="13" r="2.4" fill="#FFAD42"/>
         <path d="M36.5 6.8L37.3 9L39.5 9.8L37.3 10.6L36.5 12.8L35.7 10.6L33.5 9.8L35.7 9L36.5 6.8Z" fill="#FFFFFF"/>
-    </svg>
-    """
-    return _svg_img(svg, size, size)
-
-
-def _creators_logo(size: int = 19) -> str:
-    svg = """
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
-        <circle cx="9" cy="8.5" r="3" fill="#713BDB"/>
-        <path d="M4 18.5C4 15.8 6.2 14 9 14C11.8 14 14 15.8 14 18.5" stroke="#713BDB" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="16.5" cy="9.5" r="2.5" fill="#F04491"/>
-        <path d="M13.5 18.5C13.8 16.5 15.1 15.2 16.8 15.2C18.6 15.2 20 16.6 20 18.5" stroke="#F04491" stroke-width="1.8" stroke-linecap="round"/>
     </svg>
     """
     return _svg_img(svg, size, size)
@@ -762,6 +732,11 @@ def _calculate_dashboard_kpis(df):
     }
 
 
+@st.cache_data(scope="session", max_entries=4, show_spinner=False)
+def _cached_dashboard_kpis(key, _df):
+    return _calculate_dashboard_kpis(_df)
+
+
 def _format_currency(value):
     if value is None or not np.isfinite(value):
         return "N/A"
@@ -794,6 +769,7 @@ def _inject_dashboard_css(is_dark: bool):
     )
 
     _render(f"<style>{font}\n:root{{{tokens}}}\n{CSS}</style>")
+    apply_polish()
 
 
 # ==================================================
@@ -848,7 +824,7 @@ def _render_sidebar(display_name: str, initials: str):
             if st.button(
                 label,
                 key=key,
-                use_container_width=True,
+                width="stretch",
                 type="primary" if page_name == current_page else "secondary",
             ):
                 if page_name != current_page:
@@ -857,7 +833,7 @@ def _render_sidebar(display_name: str, initials: str):
         if st.button(
             "Sign Out",
             key="dashboard_sidebar_logout",
-            use_container_width=True,
+            width="stretch",
         ):
             _handle_logout()
 
@@ -895,7 +871,7 @@ def _render_module(
     if st.button(
         f"Open {page}",
         key=key,
-        use_container_width=True,
+        width="stretch",
     ):
         _navigate(page)
 
@@ -1000,7 +976,7 @@ def show_dashboard_page():
         if st.button(
             "Light mode" if is_dark else "Dark mode",
             key="dashboard_theme_btn",
-            use_container_width=True,
+            width="stretch",
         ):
             st.session_state["dashboard_dark_mode"] = not is_dark
             st.rerun()
@@ -1009,7 +985,7 @@ def show_dashboard_page():
         if st.button(
             "Sign Out",
             key="dashboard_top_logout",
-            use_container_width=True,
+            width="stretch",
         ):
             _handle_logout()
 
@@ -1039,7 +1015,11 @@ def show_dashboard_page():
 
     cleaned_df = st.session_state.get("cleaned_sales_dataset")
 
-    kpis = _calculate_dashboard_kpis(cleaned_df)
+    kpis = (
+        _cached_dashboard_kpis(dataset_key(cleaned_df), cleaned_df)
+        if isinstance(cleaned_df, pd.DataFrame)
+        else None
+    )
 
     _section_head(
         "Performance summary",
@@ -1095,7 +1075,7 @@ def show_dashboard_page():
     if st.button(
         "Upload Dataset",
         key="dashboard_upload_dataset",
-        use_container_width=True,
+        width="stretch",
     ):
         _navigate("Data Upload")
 
@@ -1103,12 +1083,4 @@ def show_dashboard_page():
     # FOOTER
     # --------------------------------------------------
 
-    _render(
-        '<div class="dv-footer">'
-        f'{_datavision_logo(20)}'
-        '<span>&copy; 2026 DataVision AI</span>'
-        '<span>&bull;</span>'
-        f'{_creators_logo(19)}'
-        '<span>Developed by <strong>Hareem &amp; Eshaal</strong></span>'
-        '</div>'
-    )
+    render_footer()

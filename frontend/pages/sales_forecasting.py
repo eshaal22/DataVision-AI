@@ -3,8 +3,18 @@ import html
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import streamlit as st
+
+from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.ui import (
+    MONEY,
+    apply_polish,
+    build_chart,
+    chart_colors,
+    render_footer,
+    show_chart,
+    show_markers,
+)
 
 
 # Import project functions
@@ -97,27 +107,12 @@ def _datavision_logo(size: int = 22) -> str:
     return _svg_img(svg, size, size)
 
 
-def _users_icon(color: str, size: int = 14) -> str:
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-        f'fill="none" stroke="{color}" stroke-width="1.9" '
-        f'stroke-linecap="round" stroke-linejoin="round">'
-        f'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>'
-        f'<circle cx="9" cy="7" r="4"/>'
-        f'<path d="M23 21v-2a4 4 0 0 0-3-3.87"/>'
-        f'<path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
-    )
-    return _svg_img(svg, size, size)
-
-
 # =====================================================
 # PAGE DESIGN
 # =====================================================
 
 def apply_design():
     t = get_theme()
-    dark = st.session_state.get("dashboard_dark_mode", False)
-
     st.html(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
@@ -283,25 +278,6 @@ def apply_design():
         padding: 10px;
     }}
 
-    .sf-footer {{
-        border-top: 1px solid {t["border"]};
-        margin-top: 30px;
-        padding: 20px 12px 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        text-align: center;
-        color: {t["muted"]};
-        font-size: 12.5px;
-        font-weight: 500;
-    }}
-
-    .sf-footer strong {{
-        color: {"#F7F4FF" if dark else "#18122B"};
-        font-weight: 800;
-    }}
     </style>
     """)
 
@@ -321,7 +297,7 @@ def note_box(title, message):
     st.html(f"""
     <div class="sf-note">
         <strong>✦ {safe(title)}</strong><br>
-        {safe(message)}
+        {safe(message).replace(chr(10), "<br>")}
     </div>
     """)
 
@@ -332,21 +308,6 @@ def summary_card(title, value, description, color=""):
         <div class="sf-card-label">{safe(title)}</div>
         <div class="sf-card-value">{safe(value)}</div>
         <div class="sf-card-note">{safe(description)}</div>
-    </div>
-    """)
-
-
-def show_footer():
-    dark = st.session_state.get("dashboard_dark_mode", False)
-    users_color = "#FF69A8" if dark else "#EC4899"
-
-    st.html(f"""
-    <div class="sf-footer">
-        {_datavision_logo(22)}
-        <span>&copy; 2026 DataVision AI</span>
-        <span>&bull;</span>
-        {_users_icon(users_color, 14)}
-        <span>Developed by <strong>Hareem &amp; Eshaal</strong></span>
     </div>
     """)
 
@@ -524,6 +485,60 @@ def fallback_train(X, y):
 
 
 # =====================================================
+# CHARTS AND CACHED RESULTS
+# =====================================================
+
+def _chart(t, kind, data, height, **options):
+    colors = chart_colors(
+        t["card"], t["text"], t["muted"], t["grid"], t["purple"]
+    )
+    show_chart(build_chart(kind, data, colors, height=height, **options))
+
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_daily_sales(key, _df):
+    if callable(prepare_daily_sales):
+        return prepare_daily_sales(_df)
+
+    return fallback_daily_sales(_df)
+
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_training(key, _daily_sales):
+    """Train once per dataset and keep only what the page displays."""
+
+    if callable(create_forecasting_features):
+        X, y = create_forecasting_features(_daily_sales)
+    else:
+        X, y = fallback_features(_daily_sales)
+
+    if callable(train_and_evaluate_models):
+        result = train_and_evaluate_models(X, y)
+    else:
+        result = fallback_train(X, y)
+
+    kept = {
+        name: result[name]
+        for name in (
+            "best_model", "best_model_name", "comparison", "validation",
+        )
+        if name in result
+    }
+
+    return kept, X.columns.tolist()
+
+
+@st.cache_data(scope="session", max_entries=6, show_spinner=False)
+def _cached_forecast(key, days, _model, _daily_sales, _columns):
+    # Days are predicted one row at a time, where starting parallel workers
+    # for every row costs far more than the prediction itself.
+    if hasattr(_model, "n_jobs"):
+        _model.n_jobs = 1
+
+    return create_forecast(_model, _daily_sales, days, _columns)
+
+
+# =====================================================
 # PAST ACCURACY CHECK (PLAIN LANGUAGE)
 # =====================================================
 
@@ -538,9 +553,7 @@ def show_model_comparison(result):
     comparison = result.get("comparison")
 
     if isinstance(comparison, pd.DataFrame) and not comparison.empty:
-        display = comparison.copy()
-        display.index.name = "Forecasting Method"
-        display = display.reset_index()
+        display = comparison.rename_axis("Forecasting Method").reset_index()
 
         # Friendly column names for non-technical users
         rename_map = {
@@ -551,8 +564,9 @@ def show_model_comparison(result):
         display = display.rename(columns=rename_map)
 
         method_labels = {
-            "RandomForest": "Weekly & Seasonal Pattern Method",
-            "GradientBoosting": "Step-by-Step Trend Method",
+            "Random Forest": "Weekly & Seasonal Pattern Method",
+            "Gradient Boosting": "Step-by-Step Trend Method",
+            "Weekly Baseline": "Same Day Last Week",
         }
         display["Forecasting Method"] = display["Forecasting Method"].replace(method_labels)
 
@@ -560,13 +574,13 @@ def show_model_comparison(result):
         if "Average Miss (Per Day)" in display.columns:
             col_cfg["Average Miss (Per Day)"] = st.column_config.NumberColumn(
                 "Average Miss (Per Day)",
-                format="%.2f",
+                format=MONEY,
                 help="How far the estimate was from real sales on a typical day. Smaller is better.",
             )
         if "Bigger Misses Penalty" in display.columns:
             col_cfg["Bigger Misses Penalty"] = st.column_config.NumberColumn(
                 "Bigger Misses Penalty",
-                format="%.2f",
+                format=MONEY,
                 help="Highlights larger jumps or drops in sales. Smaller is better.",
             )
         if "Pattern Match Score" in display.columns:
@@ -587,8 +601,8 @@ def show_model_comparison(result):
 
     best_model = result.get("best_model_name", "Best method")
     friendly_best = {
-        "RandomForest": "Weekly & Seasonal Pattern Method",
-        "GradientBoosting": "Step-by-Step Trend Method",
+        "Random Forest": "Weekly & Seasonal Pattern Method",
+        "Gradient Boosting": "Step-by-Step Trend Method",
     }.get(best_model, best_model)
 
     note_box(
@@ -627,30 +641,27 @@ def show_model_comparison(result):
                 "See how closely our estimates tracked your actual sales during testing.",
             )
 
-            chart = px.line(
-                chart_data,
-                x="Day #",
-                y="Sales",
-                color="Line",
-                markers=True,
-                color_discrete_map={
-                    "Real Sales": t["purple"],
-                    "Estimated Sales": t["pink"],
+            _chart(
+                t, "line", chart_data, 380,
+                px_args={
+                    "x": "Day #",
+                    "y": "Sales",
+                    "color": "Line",
+                    "markers": len(validation) <= 60,
+                    "color_discrete_map": {
+                        "Real Sales": t["purple"],
+                        "Estimated Sales": t["pink"],
+                    },
                 },
+                trace={
+                    "line_width": 2.5,
+                    "hovertemplate": (
+                        "Test day %{x}<br>Sales: %{y:,.2f}"
+                        "<extra>%{fullData.name}</extra>"
+                    ),
+                },
+                layout={"xaxis_title": "Test Days"},
             )
-
-            chart.update_layout(
-                paper_bgcolor=t["card"],
-                plot_bgcolor=t["card"],
-                font=dict(color=t["text"]),
-                xaxis_title="Test Days",
-                yaxis_title="Sales",
-                margin=dict(l=40, r=20, t=30, b=40),
-                xaxis=dict(gridcolor=t["grid"]),
-                yaxis=dict(gridcolor=t["grid"]),
-            )
-
-            st.plotly_chart(chart, width="stretch", theme=None)
 
     note_box(
         "HOW TO READ THESE NUMBERS",
@@ -723,6 +734,7 @@ def create_forecast(model, daily_sales, days, columns):
 def show_sales_forecasting_page():
 
     apply_design()
+    apply_polish()
     t = get_theme()
 
     # Top navigation
@@ -777,32 +789,30 @@ def show_sales_forecasting_page():
             navigate("Data Cleaning")
 
         bottom_navigation()
-        show_footer()
+        render_footer()
         return
 
     if not isinstance(source_df, pd.DataFrame) or source_df.empty:
         st.warning("Your sales file is empty.")
         bottom_navigation()
-        show_footer()
+        render_footer()
         return
 
     # Prepare daily sales
     try:
-        if callable(prepare_daily_sales):
-            daily_sales = prepare_daily_sales(source_df)
-        else:
-            daily_sales = fallback_daily_sales(source_df)
+        data_key = dataset_key(source_df)
+        daily_sales = _cached_daily_sales(data_key, source_df)
 
         if daily_sales is None or daily_sales.empty:
             st.warning("Not enough sales information for forecasting.")
             bottom_navigation()
-            show_footer()
+            render_footer()
             return
 
     except Exception as error:
         st.error(f"Could not prepare sales data: {error}")
         bottom_navigation()
-        show_footer()
+        render_footer()
         return
 
     note_box(
@@ -830,35 +840,26 @@ def show_sales_forecasting_page():
     try:
         with st.spinner("Preparing your sales estimates..."):
 
-            if callable(create_forecasting_features):
-                X, y = create_forecasting_features(daily_sales)
-            else:
-                X, y = fallback_features(daily_sales)
+            result, columns = _cached_training(data_key, daily_sales)
 
-            if callable(train_and_evaluate_models):
-                result = train_and_evaluate_models(X, y)
-            else:
-                result = fallback_train(X, y)
-
-            columns = X.columns.tolist()
-
-            forecast = create_forecast(
+            forecast = _cached_forecast(
+                data_key,
+                days,
                 result["best_model"],
                 daily_sales,
-                days,
                 columns,
             )
 
     except Exception as error:
         st.error(f"Could not create sales estimates: {error}")
         bottom_navigation()
-        show_footer()
+        render_footer()
         return
 
     if forecast.empty:
         st.warning("No sales estimates could be created.")
         bottom_navigation()
-        show_footer()
+        render_footer()
         return
 
     # 3. Sales summary
@@ -947,40 +948,22 @@ def show_sales_forecasting_page():
         "See how much you may sell each day.",
     )
 
-    chart = px.line(
-        forecast,
-        x="Date",
-        y="Expected Sales",
-        markers=True,
+    _chart(
+        t, "line", forecast, 400,
+        px_args={
+            "x": "Date",
+            "y": "Expected Sales",
+            "markers": show_markers(forecast),
+        },
+        trace={
+            "line": {"color": t["purple"], "width": 3},
+            "marker": {"color": t["pink"], "size": 6},
+            "hovertemplate": (
+                "%{x|%d %b %Y}<br>"
+                "Expected Sales: %{y:,.2f}<extra></extra>"
+            ),
+        },
     )
-
-    chart.update_traces(
-        line=dict(color=t["purple"], width=3),
-        marker=dict(color=t["pink"], size=6),
-        hovertemplate=(
-            "%{x|%d %b %Y}<br>"
-            "Expected Sales: %{y:,.2f}<extra></extra>"
-        ),
-    )
-
-    chart.update_layout(
-        paper_bgcolor=t["card"],
-        plot_bgcolor=t["card"],
-        font=dict(color=t["text"], family="Manrope"),
-        margin=dict(l=45, r=20, t=30, b=40),
-        xaxis=dict(
-            title="Date",
-            color=t["text"],
-            showgrid=False,
-        ),
-        yaxis=dict(
-            title="Expected Sales",
-            color=t["text"],
-            gridcolor=t["grid"],
-        ),
-    )
-
-    st.plotly_chart(chart, width="stretch", theme=None)
 
     # 7. Daily sales table
     heading(
@@ -988,8 +971,9 @@ def show_sales_forecasting_page():
         "See the expected sales for every day.",
     )
 
-    display_data = forecast.copy()
-    display_data["Date"] = display_data["Date"].dt.strftime("%d %b %Y")
+    display_data = forecast.assign(
+        Date=forecast["Date"].dt.strftime("%d %b %Y")
+    )
 
     st.dataframe(
         display_data,
@@ -999,7 +983,7 @@ def show_sales_forecasting_page():
             "Date": "Date",
             "Expected Sales": st.column_config.NumberColumn(
                 "Expected Sales",
-                format="%.2f",
+                format=MONEY,
             ),
         },
     )
@@ -1007,7 +991,7 @@ def show_sales_forecasting_page():
     # 8. Download sales estimates
     st.download_button(
         "⬇ Download Sales Estimates",
-        data=forecast.to_csv(index=False).encode("utf-8-sig"),
+        data=to_csv_bytes(("forecast", data_key, days), forecast),
         file_name="DataVision_AI_Sales_Forecast.csv",
         mime="text/csv",
         width="stretch",
@@ -1022,4 +1006,4 @@ def show_sales_forecasting_page():
     )
 
     bottom_navigation()
-    show_footer()
+    render_footer()

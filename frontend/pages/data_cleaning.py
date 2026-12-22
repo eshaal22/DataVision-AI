@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import html
 
 import pandas as pd
@@ -9,6 +8,13 @@ from backend.performance import timed_operation
 from backend.authentication import (
     get_current_user_id,
     save_cleaned_dataset,
+)
+from frontend.components.data_cache import dataset_key
+from frontend.components.ui import (
+    apply_polish,
+    number_columns,
+    render_footer,
+    render_html,
 )
 
 
@@ -110,7 +116,7 @@ def _apply_design():
         for key, value in theme.items()
     )
 
-    st.markdown(
+    render_html(
         f"""
         <style>
 
@@ -603,8 +609,7 @@ def _apply_design():
         }}
 
         </style>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -614,9 +619,8 @@ def _apply_design():
 
 def _section(title, subtitle=""):
 
-    st.markdown(
-        f'<div class="dc-section-title">{html.escape(str(title))}</div>',
-        unsafe_allow_html=True
+    render_html(
+        f'<div class="dc-section-title">{html.escape(str(title))}</div>'
     )
 
     if subtitle:
@@ -625,29 +629,27 @@ def _section(title, subtitle=""):
 
 def _kpi(label, value, note):
 
-    st.markdown(
+    render_html(
         f"""
         <div class="dc-kpi">
             <div class="dc-kpi-label">{html.escape(str(label))}</div>
             <div class="dc-kpi-value">{value:,}</div>
             <div class="dc-kpi-note">{html.escape(str(note))}</div>
         </div>
-        """,
-        unsafe_allow_html=True
+        """
     )
 
 
 def _breakdown_card(title, count, note):
 
-    st.markdown(
+    render_html(
         f"""
         <div class="dc-breakdown">
             <div class="dc-breakdown-title">{html.escape(str(title))}</div>
             <div class="dc-breakdown-number">{count:,}</div>
             <div class="dc-breakdown-note">{html.escape(str(note))}</div>
         </div>
-        """,
-        unsafe_allow_html=True
+        """
     )
 
 
@@ -677,22 +679,9 @@ def _get_dataset_signature(df):
     and its dimensions remain the same.
     """
 
-    try:
-        hashed_values = pd.util.hash_pandas_object(
-            df,
-            index=True,
-        ).values.tobytes()
-
-        digest = hashlib.sha256(hashed_values).hexdigest()
-
-    except Exception:
-        digest = hashlib.sha256(
-            df.to_csv(index=True).encode("utf-8")
-        ).hexdigest()
-
     return (
         "cleaning_v5",
-        digest,
+        dataset_key(df),
         len(df),
         tuple(str(column) for column in df.columns),
     )
@@ -951,6 +940,7 @@ def _show_record_tab(title, description, df, remarks):
         display_df,
         width="stretch",
         hide_index=True,
+        column_config=number_columns(display_df),
     )
 
     if len(df) > 100:
@@ -977,7 +967,7 @@ def _show_cleaning_completion():
     if saved_dataset is None:
         return
 
-    st.markdown(
+    render_html(
         """
         <div class="dc-action">
             <h3>Your business data is ready!</h3>
@@ -987,8 +977,7 @@ def _show_cleaning_completion():
                 and business performance in Sales Analytics.
             </p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     if st.session_state.get("cleaned_dataset_saved", False):
@@ -1012,7 +1001,7 @@ def _show_cleaning_completion():
 
     with result_col:
 
-        st.markdown(
+        render_html(
             f"""
             <div class="dc-dataset-card">
                 <div class="dc-dataset-label">
@@ -1022,8 +1011,7 @@ def _show_cleaning_completion():
                     {len(saved_dataset):,}
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     with button_col:
@@ -1053,6 +1041,12 @@ def _show_cleaning_completion():
 def show_data_cleaning_page():
 
     _apply_design()
+    apply_polish()
+    _show_cleaning_content()
+    render_footer()
+
+
+def _show_cleaning_content():
 
     # Navigation & brand.
     back_col, brand_col = st.columns([1.8, 3.7], vertical_alignment="center")
@@ -1070,17 +1064,16 @@ def show_data_cleaning_page():
 
     with brand_col:
 
-        st.markdown(
+        render_html(
             '<div style="display:flex;justify-content:flex-end;">'
             '<div class="dc-brand">'
             f'{_datavision_logo(28)}'
             '<span>DataVision AI</span>'
-            '</div></div>',
-            unsafe_allow_html=True,
+            '</div></div>'
         )
 
     # Hero.
-    st.markdown(
+    render_html(
         """
         <div class="dc-hero">
             <div class="dc-eyebrow">DATAVISION AI / DATA MANAGEMENT</div>
@@ -1092,8 +1085,7 @@ def show_data_cleaning_page():
             </p>
             <div class="dc-status">● DATA QUALITY WORKSPACE</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     # Dataset.
@@ -1141,14 +1133,13 @@ def show_data_cleaning_page():
 
     with count_col:
 
-        st.markdown(
+        render_html(
             f"""
             <div class="dc-dataset-card">
                 <div class="dc-dataset-label">TOTAL RECORDS</div>
                 <div class="dc-dataset-value">{len(original_df):,}</div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     report = _get_cleaning_report(original_df)
@@ -1338,7 +1329,7 @@ def show_data_cleaning_page():
         )
 
     # Cleaning action panel.
-    st.markdown(
+    render_html(
         """
         <div class="dc-action">
             <h3>Prepare Your Business Data</h3>
@@ -1348,8 +1339,7 @@ def show_data_cleaning_page():
                 dataset will remain unchanged.
             </p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     st.write("")

@@ -1,9 +1,18 @@
 import html
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
+from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.ui import (
+    MONEY,
+    WHOLE,
+    apply_polish,
+    build_chart,
+    chart_colors,
+    render_footer,
+    show_chart,
+)
 from models.customer_clustering import (
     prepare_customer_data,
     cluster_customers,
@@ -63,7 +72,7 @@ def _bottom_navigation():
         if st.button(
             "← Back to Sales Forecasting",
             key="seg_back_forecasting",
-            use_container_width=True,
+            width="stretch",
         ):
             _go_to("Sales Forecasting")
 
@@ -72,25 +81,9 @@ def _bottom_navigation():
             "Continue to Business Insights →",
             key="seg_continue_insights",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         ):
             _go_to("Business Insights")
-
-
-# ============================================================
-# FOOTER
-# ============================================================
-
-def _footer(t):
-    st.html(f"""
-    <div class="seg-footer">
-        <div class="seg-footer-brand">DataVision AI</div>
-        <div class="seg-footer-tagline">Smarter Data, Sharper Decisions.</div>
-        <div class="seg-footer-line"></div>
-        <div>© 2026 DataVision AI</div>
-        <div>Developed by <strong>Hareem &amp; Eshaal</strong></div>
-    </div>
-    """)
 
 
 # ============================================================
@@ -295,40 +288,6 @@ def _apply_styles(t):
         color: {t["purple"]};
     }}
 
-    .seg-footer {{
-        margin-top: 42px;
-        padding: 25px 10px 5px;
-        border-top: 1px solid {t["border"]};
-        text-align: center;
-        color: {t["muted"]};
-        font-size: 11px;
-        line-height: 2;
-    }}
-
-    .seg-footer-brand {{
-        color: {t["purple"]};
-        font-size: 17px;
-        font-weight: 900;
-        letter-spacing: 0.5px;
-    }}
-
-    .seg-footer-tagline {{
-        color: {t["muted"]};
-        font-size: 11px;
-    }}
-
-    .seg-footer-line {{
-        width: 65px;
-        height: 3px;
-        margin: 12px auto;
-        border-radius: 5px;
-        background: linear-gradient(90deg, #713BDB, #F04491, #18B8A6);
-    }}
-
-    .seg-footer strong {{
-        color: {t["pink"]};
-    }}
-
     @media(max-width: 768px) {{
         [data-testid="stMainBlockContainer"] {{
             padding: 17px !important;
@@ -371,18 +330,25 @@ def _group_card(title, count, sales, percentage, color):
     """)
 
 
-def _style_chart(fig, t, height=380):
-    fig.update_layout(
-        height=height,
-        paper_bgcolor=t["card"],
-        plot_bgcolor=t["card"],
-        font=dict(color=t["text"], family="Manrope, sans-serif"),
-        margin=dict(l=15, r=25, t=35, b=35),
-        legend_title_text="",
+def _chart(t, kind, data, title, height=380, **options):
+    colors = chart_colors(
+        t["card"], t["text"], t["muted"], t["grid"], t["purple"]
     )
-    fig.update_xaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
-    fig.update_yaxes(gridcolor=t["grid"], zerolinecolor=t["grid"])
-    return fig
+    show_chart(build_chart(kind, data, colors, title, height, **options))
+
+
+# ============================================================
+# CACHED ANALYSIS
+# ============================================================
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_customer_data(key, _df):
+    return prepare_customer_data(_df)
+
+
+@st.cache_data(scope="session", max_entries=8, show_spinner=False)
+def _cached_clusters(key, number_of_groups, _customers):
+    return cluster_customers(_customers, number_of_groups=number_of_groups)
 
 
 # ============================================================
@@ -392,6 +358,7 @@ def _style_chart(fig, t, height=380):
 def show_customer_segmentation_page():
     t = _theme()
     _apply_styles(t)
+    apply_polish()
 
     # Top navigation
     left, right = st.columns([5, 2])
@@ -403,7 +370,7 @@ def show_customer_segmentation_page():
         if st.button(
             "← Back to Dashboard",
             key="seg_back_dashboard",
-            use_container_width=True,
+            width="stretch",
         ):
             _go_to("Dashboard")
 
@@ -425,22 +392,23 @@ def show_customer_segmentation_page():
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         st.warning("No cleaned sales data found. Please upload and clean your data first.")
         _bottom_navigation()
-        _footer(t)
+        render_footer()
         return
 
     # Prepare customers
-    customers, error = prepare_customer_data(df)
+    data_key = dataset_key(df)
+    customers, error = _cached_customer_data(data_key, df)
 
     if error:
         st.warning(error)
         _bottom_navigation()
-        _footer(t)
+        render_footer()
         return
 
     if customers is None or len(customers) < 2:
         st.warning("At least two customers are needed for customer segmentation.")
         _bottom_navigation()
-        _footer(t)
+        render_footer()
         return
 
     # Algorithm settings
@@ -467,15 +435,16 @@ def show_customer_segmentation_page():
         )
 
     with st.spinner("Analyzing customer purchase behaviour..."):
-        customers, error = cluster_customers(
+        customers, error = _cached_clusters(
+            data_key,
+            number_of_groups,
             customers,
-            number_of_groups=number_of_groups,
         )
 
     if error:
         st.warning(error)
         _bottom_navigation()
-        _footer(t)
+        render_footer()
         return
 
     # --------------------------------------------------------
@@ -531,7 +500,7 @@ def show_customer_segmentation_page():
     )
 
     group_summary = group_summary.sort_values(
-        "sales", ascending=False
+        "sales", ascending=False, ignore_index=True
     )
 
     group_colors = {
@@ -587,37 +556,43 @@ def show_customer_segmentation_page():
     rfm_left, rfm_right = st.columns(2)
 
     with rfm_left:
-        st.markdown("**Customer RFM Score Distribution**")
-
-        rfm_chart = px.histogram(
-            customers,
-            x="RFM_Total",
-            nbins=10,
-            color_discrete_sequence=[t["purple"]],
-            labels={"RFM_Total": "RFM Score"},
+        score_counts = (
+            customers["RFM_Total"]
+            .value_counts()
+            .sort_index()
+            .rename_axis("RFM Score")
+            .reset_index(name="Customers")
         )
 
-        rfm_chart = _style_chart(rfm_chart, t, 330)
-        st.plotly_chart(rfm_chart, width="stretch", theme=None)
+        _chart(
+            t, "bar", score_counts, "Customer RFM Score Distribution", 340,
+            px_args={"x": "RFM Score", "y": "Customers"},
+            trace={
+                "marker_color": t["purple"],
+                "hovertemplate": (
+                    "RFM score %{x}<br>Customers: %{y:,}<extra></extra>"
+                ),
+            },
+            layout={"xaxis_dtick": 1},
+        )
 
     with rfm_right:
-        st.markdown("**Average Spending by Customer Group**")
-
-        spend_chart = px.bar(
-            group_summary,
-            x="Customer Group",
-            y="average_spend",
-            color="Customer Group",
-            color_discrete_map=group_colors,
-            labels={
-                "Customer Group": "Customer Group",
-                "average_spend": "Average Spend",
+        _chart(
+            t, "bar", group_summary, "Average Spending by Customer Group", 340,
+            px_args={
+                "x": "Customer Group",
+                "y": "average_spend",
+                "color": "Customer Group",
+                "color_discrete_map": group_colors,
+                "labels": {"average_spend": "Average Spend"},
             },
+            trace={
+                "hovertemplate": (
+                    "%{x}<br>Average spend: %{y:,.2f}<extra></extra>"
+                ),
+            },
+            layout={"showlegend": False, "xaxis_title": None},
         )
-
-        spend_chart.update_layout(xaxis_tickangle=-20)
-        spend_chart = _style_chart(spend_chart, t, 330)
-        st.plotly_chart(spend_chart, width="stretch", theme=None)
 
     # --------------------------------------------------------
     # CUSTOMER GROUP COMPARISON
@@ -633,41 +608,44 @@ def show_customer_segmentation_page():
     chart_left, chart_right = st.columns(2)
 
     with chart_left:
-        st.markdown("**Customers in Each Group**")
-
-        count_chart = px.bar(
-            group_summary,
-            x="customers",
-            y="Customer Group",
-            orientation="h",
-            color="Customer Group",
-            color_discrete_map=group_colors,
-            text="customers",
+        _chart(
+            t, "bar", group_summary, "Customers in Each Group",
+            px_args={
+                "x": "customers",
+                "y": "Customer Group",
+                "orientation": "h",
+                "color": "Customer Group",
+                "color_discrete_map": group_colors,
+                "text": "customers",
+                "labels": {"customers": "Customers"},
+            },
+            trace={
+                "texttemplate": "%{x:,}",
+                "textposition": "outside",
+                "cliponaxis": False,
+                "hovertemplate": "%{y}<br>Customers: %{x:,}<extra></extra>",
+            },
+            layout={"showlegend": False, "yaxis_title": None},
         )
-
-        count_chart.update_traces(
-            textposition="outside",
-            cliponaxis=False,
-        )
-
-        count_chart = _style_chart(count_chart, t, 380)
-        count_chart.update_layout(showlegend=False)
-        st.plotly_chart(count_chart, width="stretch", theme=None)
 
     with chart_right:
-        st.markdown("**Sales Contribution**")
-
-        sales_chart = px.pie(
-            group_summary,
-            names="Customer Group",
-            values="sales",
-            hole=0.55,
-            color="Customer Group",
-            color_discrete_map=group_colors,
+        _chart(
+            t, "pie", group_summary, "Sales Contribution",
+            px_args={
+                "names": "Customer Group",
+                "values": "sales",
+                "hole": 0.55,
+                "color": "Customer Group",
+                "color_discrete_map": group_colors,
+            },
+            trace={
+                "texttemplate": "%{percent:.1%}",
+                "hovertemplate": (
+                    "%{label}<br>Sales: %{value:,.2f}"
+                    "<br>Share: %{percent:.1%}<extra></extra>"
+                ),
+            },
         )
-
-        sales_chart = _style_chart(sales_chart, t, 380)
-        st.plotly_chart(sales_chart, width="stretch", theme=None)
 
     # --------------------------------------------------------
     # CUSTOMER SPENDING PATTERNS
@@ -680,21 +658,28 @@ def show_customer_segmentation_page():
         "See how purchase frequency and spending differ between customers.",
     )
 
-    scatter = px.scatter(
-        customers,
-        x="total_orders",
-        y="total_spent",
-        color="Customer Group",
-        color_discrete_map=group_colors,
-        hover_data=["Customer", "total_items", "recency"],
-        labels={
-            "total_orders": "Number of Orders",
-            "total_spent": "Total Customer Spend",
+    _chart(
+        t, "scatter", customers, "Orders and Spend per Customer", 450,
+        px_args={
+            "x": "total_orders",
+            "y": "total_spent",
+            "color": "Customer Group",
+            "color_discrete_map": group_colors,
+            "hover_data": {
+                "Customer": True,
+                "total_spent": ":,.2f",
+                "total_items": ":,.0f",
+                "recency": ":,.0f",
+            },
+            "labels": {
+                "total_orders": "Number of Orders",
+                "total_spent": "Total Customer Spend",
+                "total_items": "Total Items",
+                "recency": "Days Since Last Purchase",
+            },
         },
+        trace={"marker": {"size": 8, "opacity": 0.8}},
     )
-
-    scatter = _style_chart(scatter, t, 430)
-    st.plotly_chart(scatter, width="stretch", theme=None)
 
     # --------------------------------------------------------
     # CUSTOMER DETAILS
@@ -721,7 +706,7 @@ def show_customer_segmentation_page():
         key="seg_customer_search",
     )
 
-    display_data = customers.copy()
+    display_data = customers
 
     if selected_group != "All Customers":
         display_data = display_data[
@@ -760,10 +745,10 @@ def show_customer_segmentation_page():
         width="stretch",
         hide_index=True,
         column_config={
-            "Total Spend": st.column_config.NumberColumn(format="%.2f"),
-            "Total Orders": st.column_config.NumberColumn(format="%d"),
-            "Total Items": st.column_config.NumberColumn(format="%.0f"),
-            "Days Since Last Purchase": st.column_config.NumberColumn(format="%d"),
+            "Total Spend": st.column_config.NumberColumn(format=MONEY),
+            "Total Orders": st.column_config.NumberColumn(format=WHOLE),
+            "Total Items": st.column_config.NumberColumn(format=WHOLE),
+            "Days Since Last Purchase": st.column_config.NumberColumn(format=WHOLE),
             "RFM Score": st.column_config.NumberColumn(format="%d"),
         },
     )
@@ -781,14 +766,16 @@ def show_customer_segmentation_page():
         "Save your customer groups and RFM results as a CSV file.",
     )
 
-    csv_data = customers.to_csv(index=False).encode("utf-8-sig")
+    csv_data = to_csv_bytes(
+        ("segments", data_key, number_of_groups), customers
+    )
 
     st.download_button(
         "⬇ Download Complete Customer Report",
         data=csv_data,
         file_name="DataVision_AI_Customer_Segmentation.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
 
     # --------------------------------------------------------
@@ -823,4 +810,4 @@ def show_customer_segmentation_page():
     # --------------------------------------------------------
 
     _bottom_navigation()
-    _footer(t)
+    render_footer()

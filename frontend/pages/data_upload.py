@@ -11,6 +11,12 @@ import streamlit as st
 from backend.authentication import restore_user_dataset
 from backend.performance import timed_operation
 from database.supabase_client import get_supabase
+from frontend.components.data_cache import dataset_key
+from frontend.components.ui import (
+    apply_polish,
+    number_columns,
+    render_footer,
+)
 
 
 # ==================================================
@@ -541,6 +547,7 @@ def _inject_upload_css():
     )
 
     _render(f"<style>:root{{{tokens}}}</style>{CSS}")
+    apply_polish()
 
 
 def _section(title, subtitle):
@@ -824,6 +831,11 @@ def _business_summary(df):
     }
 
 
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def _cached_business_summary(key, _df):
+    return _business_summary(_df)
+
+
 def _business_preview(df):
 
     friendly_names = {
@@ -888,6 +900,12 @@ def _remove_dataset():
 # ==================================================
 
 def show_data_upload_page():
+
+    _show_upload_content()
+    render_footer()
+
+
+def _show_upload_content():
 
     for key in (
         "uploaded_dataset",
@@ -1086,7 +1104,7 @@ def show_data_upload_page():
 
         return
 
-    summary = _business_summary(df)
+    summary = _cached_business_summary(dataset_key(df), df)
 
     filename = (
         st.session_state.get("dataset_filename")
@@ -1148,10 +1166,13 @@ def show_data_upload_page():
         "Your complete dataset remains available for analysis."
     )
 
+    preview = _business_preview(df)
+
     st.dataframe(
-        _business_preview(df),
+        preview,
         width="stretch",
         hide_index=True,
+        column_config=number_columns(preview),
     )
 
     _render(

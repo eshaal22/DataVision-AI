@@ -792,7 +792,7 @@ def show_register_page():
 
             submitted = st.form_submit_button(
                 "Create Account",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
             )
 
@@ -861,7 +861,7 @@ def show_register_page():
         st.button(
             "Already have an account? Sign In",
             key="back_to_login_btn",
-            use_container_width=True,
+            width="stretch",
             on_click=_on_sign_in_click,
         )
 
