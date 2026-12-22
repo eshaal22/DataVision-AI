@@ -7,10 +7,19 @@ import streamlit as st
 
 from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.dataset_session import (
+    get_cleaned_dataset,
+    render_dataset_strip,
+)
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
     MONEY,
     WHOLE,
-    apply_polish,
     build_chart,
     chart_colors,
     render_footer,
@@ -26,31 +35,31 @@ from frontend.components.ui import (
 
 THEMES = {
     False: {
-        "bg": "#F2EFFA",
-        "frame": "#F8F6FD",
+        "bg": "#F4F3F9",
+        "frame": "#FFFFFF",
         "surface": "#FFFFFF",
-        "soft": "#EFEAFB",
-        "ink": "#18122B",
-        "muted": "#5E5675",
+        "soft": "#F2EEFC",
+        "ink": "#18132B",
+        "muted": "#5E5775",
         "tab_inactive": "#2D234A",
-        "line": "#D8CEF0",
-        "card_line": "#E3DDF2",
+        "line": "#E1DCF0",
+        "card_line": "#E1DCF0",
         "accent": "#6A38D0",
-        "pink": "#E63E8A",
+        "pink": "#D63A7A",
         "teal": "#12A898",
     },
     True: {
-        "bg": "#070510",
-        "frame": "#0F0A1F",
-        "surface": "#150E2B",
-        "soft": "#1E153B",
-        "ink": "#F7F4FF",
-        "muted": "#C4B9E3",
+        "bg": "#090612",
+        "frame": "#130D24",
+        "surface": "#140E27",
+        "soft": "#1F153B",
+        "ink": "#F6F3FF",
+        "muted": "#A99EC9",
         "tab_inactive": "#EAE4FA",
-        "line": "#32235C",
-        "card_line": "#2A1D4F",
-        "accent": "#A78BFA",
-        "pink": "#FF69A8",
+        "line": "#2E2252",
+        "card_line": "#2E2252",
+        "accent": "#9D7BFF",
+        "pink": "#FF6BA6",
         "teal": "#2DD4BF",
     },
 }
@@ -99,27 +108,6 @@ def _svg_img(svg_code: str, width: int, height: int) -> str:
     )
 
 
-def _datavision_logo(size: int = 28) -> str:
-    svg = """
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-        <defs>
-            <linearGradient id="dvSaLogoBg" x1="2" y1="2" x2="46" y2="46" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#4F46E5"/>
-                <stop offset="52%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#EC4899"/>
-            </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#dvSaLogoBg)"/>
-        <rect x="11" y="26" width="5" height="11" rx="2.2" fill="#FFFFFF"/>
-        <rect x="20.5" y="21" width="5" height="16" rx="2.2" fill="#2DD4BF"/>
-        <rect x="30" y="16" width="5" height="21" rx="2.2" fill="#FBBF24"/>
-        <path d="M12.5 22L22.5 16.5L34.5 10.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="29.5,10 35,10.2 33.2,15.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    """
-    return _svg_img(svg, size, size)
-
-
 def _icon_svg(name: str, color: str = "#A78BFA", size: int = 16) -> str:
     icons = {
         "revenue": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
@@ -144,31 +132,6 @@ def _icon_svg(name: str, color: str = "#A78BFA", size: int = 16) -> str:
 def _navigate(page):
     st.session_state["page"] = page
     st.rerun()
-
-
-def _top_navigation():
-    nav_col1, brand_col = st.columns([1.8, 4.2], vertical_alignment="center")
-
-    with nav_col1:
-        if st.button(
-            "← Back to Dashboard",
-            key="sa_back_dashboard_top",
-            type="secondary",
-            width="stretch",
-        ):
-            _navigate("Dashboard")
-
-    with brand_col:
-        _render_html(
-            f"""
-            <div style="display:flex;justify-content:flex-end;">
-                <div class="sa-brand">
-                    {_datavision_logo(28)}
-                    <span>DataVision AI</span>
-                </div>
-            </div>
-            """
-        )
 
 
 def _bottom_navigation():
@@ -204,160 +167,11 @@ def _apply_design():
     t = _theme()
     dark = st.session_state.get("dashboard_dark_mode", False)
 
-    if dark:
-        background = (
-            "radial-gradient(ellipse 75% 42% at 50% -8%, rgba(139,92,246,0.22), transparent 72%),"
-            "radial-gradient(ellipse 45% 30% at 90% 10%, rgba(236,72,153,0.13), transparent 70%),"
-            f"{t['bg']}"
-        )
-    else:
-        background = (
-            "radial-gradient(ellipse 75% 42% at 50% -8%, rgba(106,56,208,0.10), transparent 72%),"
-            "radial-gradient(ellipse 45% 30% at 90% 10%, rgba(230,62,138,0.07), transparent 70%),"
-            f"{t['bg']}"
-        )
-
     st.markdown(
         f"""
         <style>
 
         @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-
-        html, body, .stApp, [data-testid="stAppViewContainer"],
-        [data-testid="stMain"] {{
-            background: {background} !important;
-            color: {t['ink']} !important;
-            font-family: 'Manrope', sans-serif !important;
-        }}
-
-        [data-testid="stHeader"] {{
-            background: transparent !important;
-        }}
-
-        [data-testid="stToolbar"],
-        [data-testid="stDecoration"],
-        #MainMenu,
-        footer {{
-            visibility: hidden !important;
-        }}
-
-        /* Outer workspace */
-        [data-testid="stMainBlockContainer"] {{
-            max-width: 1260px !important;
-            width: calc(100% - 40px) !important;
-            background: color-mix(in srgb, {t['frame']} 94%, transparent) !important;
-            backdrop-filter: blur(12px);
-            border: 1.5px solid {t['line']} !important;
-            border-top: 4px solid {t['accent']} !important;
-            border-radius: 24px !important;
-            padding: 36px 36px 42px !important;
-            margin: 28px auto 46px !important;
-            box-shadow: 0 22px 54px rgba(4, 2, 12, {"0.55" if dark else "0.10"}) !important;
-        }}
-
-        /* Brand pill */
-        .sa-brand {{
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 800;
-            font-size: 15.5px;
-            color: {t['ink']};
-            background: {t['soft']};
-            border: 1.5px solid {t['line']};
-            border-radius: 13px;
-            padding: 6px 15px 6px 8px;
-            box-shadow: 0 4px 14px rgba(4, 2, 12, {"0.28" if dark else "0.05"});
-        }}
-
-        /* Hero banner */
-        .sa-hero {{
-            position: relative;
-            overflow: hidden;
-            background: linear-gradient(
-                125deg,
-                {"#160B30 0%, #3B1678 52%, #831869 100%" if dark else "#1E123B 0%, #441E7E 56%, #6A38D0 100%"}
-            );
-            border: 1.5px solid color-mix(in srgb, {t['accent']} 45%, transparent);
-            border-radius: 20px;
-            padding: 34px 36px 32px;
-            margin: 18px 0 30px;
-            box-shadow: 0 16px 36px rgba(6, 3, 18, {"0.45" if dark else "0.18"});
-        }}
-
-        .sa-hero::after {{
-            content: "";
-            position: absolute;
-            top: -30px;
-            right: -30px;
-            width: 190px;
-            height: 190px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(236,72,153,0.24), transparent 72%);
-            pointer-events: none;
-        }}
-
-        .sa-eyebrow {{
-            color: {"#5EEAD4" if dark else "#F7B2CE"} !important;
-            font-size: 11px;
-            font-weight: 800;
-            letter-spacing: 1.8px;
-            text-transform: uppercase;
-            margin-bottom: 10px;
-        }}
-
-        .sa-hero h1 {{
-            color: #FFFFFF !important;
-            font-size: clamp(26px, 3vw, 33px);
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            line-height: 1.2;
-            margin: 0 0 10px;
-        }}
-
-        .sa-hero p {{
-            color: #EDE7FA !important;
-            font-size: 14px;
-            line-height: 1.75;
-            max-width: 740px;
-            margin: 0 0 18px;
-        }}
-
-        .sa-hero-badge {{
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background: rgba(255, 255, 255, 0.12);
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            color: #FFFFFF;
-            font-size: 10.5px;
-            font-weight: 800;
-            letter-spacing: 0.9px;
-            text-transform: uppercase;
-            padding: 7px 15px;
-            border-radius: 999px;
-        }}
-
-        /* Section headers */
-        .sa-section {{
-            color: {t['ink']} !important;
-            font-size: 19.5px;
-            font-weight: 800;
-            letter-spacing: -0.015em;
-            line-height: 1.3;
-            margin: 30px 0 5px;
-            padding-left: 12px;
-            border-left: 4px solid {t['accent']};
-        }}
-
-        .sa-desc {{
-            color: {t['muted']} !important;
-            font-size: 13px;
-            font-weight: 500;
-            line-height: 1.65;
-            margin: 0 0 18px;
-            padding-left: 16px;
-        }}
 
         /* KPI boxes */
         .sa-kpi {{
@@ -514,36 +328,6 @@ def _apply_design():
             min-height: 42px;
         }}
 
-        /* Buttons */
-        .stButton button,
-        .stDownloadButton button {{
-            border-radius: 11px !important;
-            font-weight: 750 !important;
-            min-height: 43px;
-            transition: all 0.18s ease !important;
-        }}
-
-        div[data-testid="stButton"] > button[kind="primary"],
-        div[data-testid="stDownloadButton"] > button[kind="primary"] {{
-            background: linear-gradient(100deg, #7C3AED, #EC4899) !important;
-            color: #FFFFFF !important;
-            border: none !important;
-            box-shadow: 0 8px 20px rgba(236, 72, 153, {"0.28" if dark else "0.20"});
-        }}
-
-        div[data-testid="stButton"] > button[kind="secondary"],
-        div[data-testid="stDownloadButton"] > button[kind="secondary"] {{
-            background: {t['soft']} !important;
-            color: {t['ink']} !important;
-            border: 1.5px solid {t['line']} !important;
-        }}
-
-        div[data-testid="stButton"] > button:hover,
-        div[data-testid="stDownloadButton"] > button:hover {{
-            transform: translateY(-2px);
-            border-color: {t['accent']} !important;
-        }}
-
         /* High-contrast Tabs */
         [data-baseweb="tab-list"] {{
             gap: 8px !important;
@@ -601,38 +385,11 @@ def _apply_design():
             margin-bottom: 14px !important;
         }}
 
-        @media (max-width: 700px) {{
-            [data-testid="stMainBlockContainer"] {{
-                width: calc(100% - 16px) !important;
-                padding: 18px !important;
-                margin: 12px auto 24px !important;
-            }}
-
-            .sa-hero {{
-                padding: 24px 22px;
-            }}
-
-            .sa-hero h1 {{
-                font-size: 25px;
-            }}
-        }}
 
         </style>
         """,
         unsafe_allow_html=True,
     )
-
-
-def _section(title, description=""):
-
-    _render_html(
-        f'<div class="sa-section">{_safe_text(title)}</div>'
-    )
-
-    if description:
-        _render_html(
-            f'<div class="sa-desc">{_safe_text(description)}</div>'
-        )
 
 
 def _kpi(label, value, note, tone="", icon="revenue"):
@@ -880,12 +637,12 @@ def _filter_panel(df, data_key):
         data_key, df
     )
 
-    _section(
+    render_section(
         "Filter Your Sales",
         "Filters apply across all five analytics sections.",
     )
 
-    with st.container(border=True):
+    with st.container(key="dvx_filters_sales"):
 
         c1, c2, c3 = st.columns(3, gap="medium")
 
@@ -1136,7 +893,7 @@ MARKET_SCALE = ["#2DD4BF", "#7C3AED"]
 
 def _show_kpis(df, key):
 
-    _section(
+    render_section(
         "Business Performance",
         "Your key sales indicators for the selected reporting period.",
     )
@@ -1178,7 +935,7 @@ def _overview_tab(df, key):
 
     with left:
 
-        _section(
+        render_section(
             "Revenue Trend",
             "Monthly sales movement across the selected period.",
         )
@@ -1200,7 +957,7 @@ def _overview_tab(df, key):
 
     with right:
 
-        _section(
+        render_section(
             "Sales Mix",
             "Contribution of leading markets.",
         )
@@ -1227,7 +984,7 @@ def _overview_tab(df, key):
 
     with c1:
 
-        _section(
+        render_section(
             "Top Products",
             "Products ranked by total sales value.",
         )
@@ -1239,7 +996,7 @@ def _overview_tab(df, key):
 
     with c2:
 
-        _section(
+        render_section(
             "Daily Sales Activity",
             "Daily sales totals in the selected reporting period.",
         )
@@ -1279,7 +1036,7 @@ def _products_markets_tab(df, key):
 
     with c1:
 
-        _section(
+        render_section(
             "Product Performance",
             "Sales, units and order reach by product.",
         )
@@ -1291,7 +1048,7 @@ def _products_markets_tab(df, key):
 
     with c2:
 
-        _section(
+        render_section(
             "Market Performance",
             "Compare sales across countries or regions.",
         )
@@ -1301,7 +1058,7 @@ def _products_markets_tab(df, key):
             "Sales", "Market", "Top Markets by Sales", MARKET_SCALE, 480,
         )
 
-    _section(
+    render_section(
         "Product Performance Table",
         "Use this table to compare product-level performance.",
     )
@@ -1326,7 +1083,7 @@ def _products_markets_tab(df, key):
         },
     )
 
-    _section(
+    render_section(
         "Market Performance Table",
         "Sales and unique orders by market.",
     )
@@ -1411,7 +1168,7 @@ def _customers_tab(df, key):
 
     with c1:
 
-        _section(
+        render_section(
             "Top Customers",
             "Customers ranked by sales value.",
         )
@@ -1423,7 +1180,7 @@ def _customers_tab(df, key):
 
     with c2:
 
-        _section(
+        render_section(
             "Customer Type",
             "One-time versus repeat customer distribution.",
         )
@@ -1474,7 +1231,7 @@ def _customers_tab(df, key):
         """
     )
 
-    _section(
+    render_section(
         "Customer Details",
         "Customer-level sales, order frequency and last purchase date.",
     )
@@ -1537,7 +1294,7 @@ def _cached_transactions(key, query, _df):
 
 def _transactions_tab(df, key):
 
-    _section(
+    render_section(
         "Transaction Explorer",
         "Search and inspect the individual sales records behind your metrics.",
     )
@@ -1546,13 +1303,14 @@ def _transactions_tab(df, key):
         st.info("No records match the current filters.")
         return
 
-    query = st.text_input(
-        "Search transactions",
-        placeholder=(
-            "Search order, product, market or customer..."
-        ),
-        key="sa_transaction_search",
-    )
+    with st.container(key="dvx_filters_transactions"):
+        query = st.text_input(
+            "Search transactions",
+            placeholder=(
+                "Search order, product, market or customer..."
+            ),
+            key="sa_transaction_search",
+        )
 
     display = _cached_transactions(key, query.strip(), df)
 
@@ -1706,7 +1464,7 @@ def _get_insights(df):
 
 def _show_insights(df, key):
 
-    _section(
+    render_section(
         "AI-Ready Business Observations",
         "Evidence-based observations generated from the selected sales data.",
     )
@@ -2057,7 +1815,7 @@ def _build_pdf(df):
 
 def _reports_tab(df, key):
 
-    _section(
+    render_section(
         "Executive Report",
         "Download a shareable PDF report or export the filtered dataset.",
     )
@@ -2146,71 +1904,24 @@ def _reports_tab(df, key):
 def show_sales_analytics_page():
 
     _apply_design()
-    apply_polish()
+    apply_shell()
     _show_analytics_content()
     render_footer()
 
 
 def _show_analytics_content():
 
-    # TOP NAVIGATION & BRAND LOGO
-    _top_navigation()
-
-    _render_html(
-        f"""
-        <div class="sa-hero">
-            <div class="sa-eyebrow">
-                DATAVISION AI / BUSINESS INTELLIGENCE
-            </div>
-
-            <h1>Sales Analytics</h1>
-
-            <p>
-                Turn cleaned sales data into clear business decisions.
-                Explore revenue, product performance, customer behaviour,
-                transactions and executive reports.
-            </p>
-
-            <div class="sa-hero-badge">
-                {_icon_svg("star", "#5EEAD4", 13)}
-                <span>SALES INTELLIGENCE WORKSPACE</span>
-            </div>
-        </div>
-        """
+    render_top_bar("sa_back_dashboard_top")
+    render_hero(
+        "Sales Intelligence",
+        "Sales Analytics",
+        "Explore revenue, products, customers and transactions from your cleaned sales.",
     )
 
-    source_df = st.session_state.get(
-        "cleaned_sales_dataset"
-    )
+    source_df = get_cleaned_dataset()
+    render_dataset_strip(source_df)
 
-    user_id = None
-    user = st.session_state.get("user")
-
-    if isinstance(user, dict):
-        user_id = user.get("id")
-
-    if (
-        source_df is None
-        and user_id
-        and not (
-            st.session_state.get("dataset_restore_checked")
-            and st.session_state.get("dataset_restore_checked_for")
-            == str(user_id)
-        )
-    ):
-        try:
-            from backend.authentication import restore_user_dataset
-
-            restore_user_dataset(user_id)
-
-            source_df = st.session_state.get(
-                "cleaned_sales_dataset"
-            )
-
-        except Exception as error:
-            st.session_state[
-                "dataset_restore_message"
-            ] = f"Could not restore dataset: {error}"
+    user_id = (st.session_state.get("user") or {}).get("id")
 
     # --------------------------------------------------------
     # DATASET MISSING
@@ -2313,7 +2024,6 @@ def _show_analytics_content():
         return
 
     st.caption(
-        f"Source dataset: {len(source_df):,} rows · "
         f"Valid sales records: {len(analytics_df):,} · "
         f"Date coverage: "
         f"{analytics_df['_date'].min():%d %b %Y} – "

@@ -1,4 +1,3 @@
-import base64
 import html
 
 import pandas as pd
@@ -11,8 +10,14 @@ from backend.authentication import (
     save_cleaned_dataset,
 )
 from frontend.components.data_cache import dataset_key
+from frontend.components.dataset_session import get_uploaded_dataset
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
-    apply_polish,
     number_columns,
     render_footer,
     render_html,
@@ -29,15 +34,15 @@ def _get_theme():
 
     if dark:
         return {
-            "bg": "#070510",
-            "surface": "#120C24",
-            "soft": "#1B1236",
-            "ink": "#F8F6FF",
-            "muted": "#A69BC7",
-            "accent": "#8B5CF6",
-            "accent_alt": "#EC4899",
+            "bg": "#090612",
+            "surface": "#140E27",
+            "soft": "#1F153B",
+            "ink": "#F6F3FF",
+            "muted": "#A99EC9",
+            "accent": "#9D7BFF",
+            "accent_alt": "#FF6BA6",
             "teal": "#2DD4BF",
-            "line": "#2B1E52",
+            "line": "#2E2252",
             "frame_line": "#2E2059",
             "button": "#181030",
             "button_text": "#F8F6FF",
@@ -46,61 +51,21 @@ def _get_theme():
         }
 
     return {
-        "bg": "#F3F1FA",
+        "bg": "#F4F3F9",
         "surface": "#FFFFFF",
-        "soft": "#EFEAFB",
-        "ink": "#17112B",
-        "muted": "#5C5475",
+        "soft": "#F2EEFC",
+        "ink": "#18132B",
+        "muted": "#5E5775",
         "accent": "#6A38D0",
-        "accent_alt": "#D9387A",
+        "accent_alt": "#D63A7A",
         "teal": "#0D9488",
-        "line": "#DDD5F0",
+        "line": "#E1DCF0",
         "frame_line": "#D6CCE9",
         "button": "#FFFFFF",
         "button_text": "#17112B",
         "button_hover": "#ECE5FA",
         "alert": "#EFEAFB",
     }
-
-
-def _svg_img(svg_code: str, width: int, height: int) -> str:
-    b64 = base64.b64encode(svg_code.strip().encode("utf-8")).decode("utf-8")
-    return (
-        f'<img src="data:image/svg+xml;base64,{b64}" '
-        f'width="{width}" height="{height}" '
-        f'style="display:block;flex-shrink:0;" alt="" />'
-    )
-
-
-def _datavision_logo(size: int = 30) -> str:
-    svg = """
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-        <defs>
-            <linearGradient id="dvDcBg" x1="2" y1="2" x2="46" y2="46" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#1E0E38"/>
-                <stop offset="52%" stop-color="#7C3AED"/>
-                <stop offset="100%" stop-color="#EC4899"/>
-            </linearGradient>
-            <linearGradient id="dvDcLine" x1="11" y1="28" x2="36" y2="12" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#2DD4BF"/>
-                <stop offset="100%" stop-color="#FBBF24"/>
-            </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#dvDcBg)"/>
-        <rect x="2.8" y="2.8" width="42.4" height="42.4" rx="12.2" stroke="rgba(255,255,255,0.32)" stroke-width="1.3"/>
-        <path d="M9.5 19.5C13.6 13.4 18.7 10.8 24 10.8C29.3 10.8 34.4 13.4 38.5 19.5"
-              stroke="rgba(255,255,255,0.42)" stroke-width="1.8" stroke-linecap="round"/>
-        <rect x="12" y="26" width="5" height="11" rx="2.5" fill="#FFFFFF"/>
-        <rect x="21.5" y="20.5" width="5" height="16.5" rx="2.5" fill="#2DD4BF"/>
-        <rect x="31" y="15.5" width="5" height="21.5" rx="2.5" fill="#FBBF24"/>
-        <path d="M14.5 23.5L24 18L33.5 13" stroke="url(#dvDcLine)" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="14.5" cy="23.5" r="2.2" fill="#FFFFFF"/>
-        <circle cx="24" cy="18" r="2.2" fill="#2DD4BF"/>
-        <circle cx="33.5" cy="13" r="2.4" fill="#FBBF24"/>
-        <path d="M36.5 6.8L37.3 9L39.5 9.8L37.3 10.6L36.5 12.8L35.7 10.6L33.5 9.8L35.7 9L36.5 6.8Z" fill="#FFFFFF"/>
-    </svg>
-    """
-    return _svg_img(svg, size, size)
 
 
 # =========================================================
@@ -125,123 +90,10 @@ def _apply_design():
             {tokens}
         }}
 
-        html, body, .stApp {{
-            background-color: var(--dc-bg) !important;
-            background-image:
-                radial-gradient(ellipse 75% 42% at 50% -8%, color-mix(in srgb, var(--dc-accent) 22%, transparent), transparent 72%),
-                radial-gradient(ellipse 45% 30% at 88% 12%, color-mix(in srgb, var(--dc-accent_alt) 13%, transparent), transparent 70%) !important;
-            color: var(--dc-ink) !important;
-        }}
-
         .stApp,
         .stApp :is(h1, h2, h3, p, label, small, button, input, strong, b),
         .stApp div[class^="dc-"] {{
             font-family: 'Manrope', sans-serif !important;
-        }}
-
-        [data-testid="stAppViewContainer"] {{
-            background: transparent !important;
-        }}
-
-        header[data-testid="stHeader"] {{
-            visibility: hidden;
-            height: 0;
-        }}
-
-        [data-testid="stToolbar"],
-        [data-testid="stDecoration"] {{
-            visibility: hidden;
-            height: 0;
-        }}
-
-        [data-testid="stMainBlockContainer"] {{
-            max-width: 1250px;
-            padding: 1.9rem 2.1rem 3rem !important;
-            background: color-mix(in srgb, var(--dc-surface) 92%, transparent) !important;
-            backdrop-filter: blur(12px);
-            border: 1.5px solid var(--dc-frame_line) !important;
-            border-top: 4px solid var(--dc-accent) !important;
-            border-radius: 24px !important;
-            box-shadow: 0 22px 54px rgba(4, 2, 12, {"0.55" if dark else "0.12"}) !important;
-            margin-top: 1.2rem;
-            margin-bottom: 2rem;
-        }}
-
-        .dc-brand {{
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 800;
-            font-size: 16px;
-            color: var(--dc-ink);
-            background: var(--dc-soft);
-            border: 1.5px solid var(--dc-line);
-            border-radius: 12px;
-            padding: 6px 14px 6px 8px;
-        }}
-
-        /* HERO */
-
-        .dc-hero {{
-            background: linear-gradient(
-                125deg,
-                {"#160B30 0%, #3B1678 52%, #831869 100%" if dark else "#1E123B 0%, #441E7E 56%, #6A38D0 100%"}
-            );
-            padding: 32px 34px;
-            border-radius: 20px;
-            margin: 10px 0 24px;
-            border: 1.5px solid color-mix(in srgb, var(--dc-accent) 42%, transparent);
-            box-shadow: 0 16px 36px rgba(6, 3, 18, {"0.45" if dark else "0.20"});
-            position: relative;
-            overflow: hidden;
-        }}
-
-        .dc-hero:after {{
-            content: "";
-            position: absolute;
-            width: 210px;
-            height: 210px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(236,72,153,0.25), transparent 70%);
-            right: -35px;
-            top: -65px;
-        }}
-
-        .dc-eyebrow {{
-            color: {"#5EEAD4" if dark else "#F7B2CE"};
-            font-size: 11px;
-            font-weight: 800;
-            letter-spacing: 1.7px;
-            text-transform: uppercase;
-            margin-bottom: 10px;
-        }}
-
-        .dc-hero h1 {{
-            color: #FFFFFF !important;
-            font-size: clamp(24px, 3vw, 31px);
-            font-weight: 800;
-            letter-spacing: -.02em;
-            margin: 0 0 8px;
-        }}
-
-        .dc-hero p {{
-            color: #EDE7FA !important;
-            font-size: 14px;
-            line-height: 1.65;
-            margin: 0;
-            max-width: 720px;
-        }}
-
-        .dc-status {{
-            display: inline-block;
-            margin-top: 18px;
-            padding: 6px 13px;
-            border-radius: 20px;
-            background: rgba(255,255,255,0.12);
-            border: 1px solid rgba(255,255,255,0.22);
-            color: #FFFFFF;
-            font-size: 11px;
-            font-weight: 700;
         }}
 
         /* KPI CARDS */
@@ -293,7 +145,8 @@ def _apply_design():
             border-left: 4px solid var(--dc-teal);
             border-radius: 15px;
             padding: 15px 19px;
-            min-height: 84px;
+            min-height: 104px;
+            box-sizing: border-box;
             box-shadow: 0 8px 20px rgba(4, 2, 12, {"0.28" if dark else "0.06"});
         }}
 
@@ -310,23 +163,6 @@ def _apply_design():
             font-size: 26px;
             font-weight: 800;
             margin-top: 5px;
-        }}
-
-        /* SECTION HEADINGS */
-
-        .dc-section-title {{
-            color: var(--dc-ink);
-            font-size: 19px;
-            font-weight: 800;
-            margin: 24px 0 3px;
-            padding-left: 12px;
-            border-left: 4px solid var(--dc-accent);
-        }}
-
-        .dc-section-sub {{
-            color: var(--dc-muted);
-            font-size: 12px;
-            margin-bottom: 14px;
         }}
 
         /* BREAKDOWN CARDS */
@@ -396,52 +232,6 @@ def _apply_design():
             line-height: 1.6;
         }}
 
-        /* BUTTONS */
-
-        .stButton > button,
-        button[data-testid="stBaseButton-secondary"] {{
-            background: var(--dc-button) !important;
-            color: var(--dc-button_text) !important;
-            border: 1.5px solid var(--dc-line) !important;
-            border-radius: 12px !important;
-            font-weight: 750 !important;
-            min-height: 44px;
-            opacity: 1 !important;
-            box-shadow: 0 4px 12px rgba(4, 2, 12, {"0.25" if dark else "0.05"});
-            transition: transform .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
-        }}
-
-        .stButton > button p,
-        button[data-testid="stBaseButton-secondary"] p {{
-            color: var(--dc-button_text) !important;
-        }}
-
-        .stButton > button:hover,
-        button[data-testid="stBaseButton-secondary"]:hover {{
-            background: var(--dc-button_hover) !important;
-            color: var(--dc-ink) !important;
-            border-color: var(--dc-accent) !important;
-            transform: translateY(-2px);
-            box-shadow: 0 8px 18px color-mix(in srgb, var(--dc-accent) 24%, transparent);
-        }}
-
-        .stButton > button[kind="primary"],
-        button[data-testid="stBaseButton-primary"] {{
-            background: linear-gradient(
-                95deg,
-                #7C3AED,
-                #EC4899
-            ) !important;
-            color: #FFFFFF !important;
-            border: none !important;
-            box-shadow: 0 8px 20px rgba(236, 72, 153, {"0.30" if dark else "0.22"});
-        }}
-
-        .stButton > button[kind="primary"] p,
-        button[data-testid="stBaseButton-primary"] p {{
-            color: #FFFFFF !important;
-        }}
-
         /* STREAMLIT METRICS */
 
         [data-testid="stMetric"] {{
@@ -508,58 +298,159 @@ def _apply_design():
             font-weight: 800 !important;
         }}
 
-        /* ALERTS */
-
-        [data-testid="stAlert"] {{
-            background: var(--dc-alert) !important;
-            border: 1.5px solid var(--dc-line) !important;
-            border-left: 4px solid var(--dc-accent) !important;
-            border-radius: 13px !important;
-            padding: 13px 17px !important;
-            margin: 10px 0 !important;
-            box-shadow: 0 6px 16px rgba(4, 2, 12, {"0.25" if dark else "0.04"}) !important;
-        }}
-
-        [data-testid="stAlert"] > div {{
-            background: transparent !important;
-        }}
-
-        [data-testid="stAlert"] p,
-        [data-testid="stAlert"] span,
-        [data-testid="stAlert"] div,
-        [data-testid="stAlert"] label {{
-            color: var(--dc-ink) !important;
-        }}
-
-        {"[data-testid='stAlert'] { background: #140E2A !important; border-color: #2E2059 !important; }" if dark else ""}
-
-        {"[data-testid='stAlert'] p, [data-testid='stAlert'] span, [data-testid='stAlert'] div { color: #F8F6FF !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='success']) { background: linear-gradient(90deg, #0D2626, #12102B) !important; border: 1.5px solid #14B8A6 !important; border-left: 4px solid #2DD4BF !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='success']) p, [data-testid='stAlert']:has(svg[aria-label='success']) span, [data-testid='stAlert']:has(svg[aria-label='success']) div { color: #99F6E4 !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='info']) { background: linear-gradient(90deg, #191138, #120E28) !important; border: 1.5px solid #5B3EC4 !important; border-left: 4px solid #8B5CF6 !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='info']) p, [data-testid='stAlert']:has(svg[aria-label='info']) span, [data-testid='stAlert']:has(svg[aria-label='info']) div { color: #DDD6FE !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='warning']) { background: linear-gradient(90deg, #291B12, #150E26) !important; border: 1.5px solid #8A4F1D !important; border-left: 4px solid #FBBF24 !important; }" if dark else ""}
-
-        {"[data-testid='stAlert']:has(svg[aria-label='warning']) p, [data-testid='stAlert']:has(svg[aria-label='warning']) span, [data-testid='stAlert']:has(svg[aria-label='warning']) div { color: #FDE68A !important; }" if dark else ""}
-
         /* TAB PANEL */
 
-        [data-baseweb="tab-panel"] {{
-            background: transparent !important;
-            border: 1.5px solid var(--dc-line) !important;
-            border-radius: 14px !important;
-            padding: 18px !important;
-            margin-top: 10px !important;
-            box-shadow: none !important;
+        .stApp [data-testid="stTabPanel"] {{
+            margin-top: 18px;
+            padding: 24px;
+            border: 1.5px solid var(--dvx-edge);
+            border-radius: 18px;
+            background: var(--dvx-surface);
         }}
 
-        [data-baseweb="tab-panel"] > div {{
-            background: transparent !important;
+        .stApp [data-testid="stTabPanel"] h3 {{ padding: 0; font-size: 18px; }}
+        .stApp [data-testid="stTabPanel"] [data-testid="stDataFrame"] {{ margin: 6px 0; }}
+
+        .dc-dataset-card p {{
+            margin: 7px 0 0;
+            color: var(--dvx-ink) !important;
+            font-size: 14px;
+            line-height: 1.55;
+        }}
+
+        /* APPLY CLEANING */
+
+        .stApp [data-testid="stMain"] .st-key-dc_apply.st-key-dc_apply {{
+            gap: 24px;
+            padding: 28px;
+            border: 1.5px solid var(--dvx-edge);
+            border-radius: 18px;
+            background: var(--dvx-top), var(--dvx-surface);
+        }}
+
+        .dc-group h3 {{
+            margin: 0;
+            padding: 0;
+            color: var(--dvx-ink) !important;
+            font-size: 16px;
+            font-weight: 800;
+        }}
+
+        .dc-group p {{
+            margin: 4px 0 0;
+            color: var(--dvx-muted) !important;
+            font-size: 13px;
+            line-height: 1.55;
+        }}
+
+        .dc-grid {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+        }}
+
+        .stApp .dc-grid .dc-step {{ padding: 22px 24px !important; }}
+
+        .dc-step-top {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }}
+
+        .dc-step h4 {{
+            margin: 0;
+            padding: 0;
+            color: var(--dvx-ink) !important;
+            font-size: 15px;
+            font-weight: 800;
+        }}
+
+        .dc-step-count {{
+            flex: none;
+            padding: 3px 12px;
+            border: 1.5px solid var(--dvx-edge);
+            border-radius: 999px;
+            background: var(--dvx-soft);
+            color: var(--dvx-accent);
+            font-size: 13px;
+            font-weight: 800;
+        }}
+
+        .dc-step p, .dc-total small {{
+            display: block;
+            margin: 8px 0 0;
+            color: var(--dvx-muted) !important;
+            font-size: 13px;
+            line-height: 1.55;
+        }}
+
+        .stApp .dc-grid .dc-total {{ padding: 24px !important; }}
+
+        .dc-total span {{
+            color: var(--dvx-muted);
+            font-size: 13px;
+            font-weight: 700;
+        }}
+
+        .dc-total b {{
+            display: block;
+            margin-top: 8px;
+            color: var(--dvx-ink);
+            font-size: 32px;
+            font-weight: 800;
+            line-height: 1.2;
+        }}
+
+        .dc-total.after b {{ color: var(--dc-teal); }}
+
+        .stApp .st-key-dc_apply_action {{
+            gap: 12px;
+            padding-top: 24px;
+            border-top: 1.5px solid var(--dvx-edge);
+        }}
+
+        .stApp .st-key-apply_data_cleaning [data-testid="stButton"] button {{
+            min-height: 54px;
+            padding: 14px 24px;
+            border-radius: 14px !important;
+        }}
+
+        .stApp .st-key-apply_data_cleaning button p {{ font-size: 16px; font-weight: 800; }}
+
+        /* AFTER CLEANING: 18px between blocks, 12px above the caption */
+
+        .stApp [data-testid="stMain"] .st-key-dc_done.st-key-dc_done {{ gap: 18px; }}
+        .stApp .st-key-dc_done .dc-action {{ margin: 0; }}
+        .stApp .st-key-dc_done [data-testid="stAlert"] {{ margin: 0; }}
+
+        .stApp .st-key-dc_done .dc-dataset-card {{
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 96px;
+            padding: 14px 22px !important;
+        }}
+
+        .stApp .st-key-continue_to_sales_analytics [data-testid="stButton"] button {{
+            min-height: 96px;
+            padding: 14px 22px;
+            border-radius: 16px !important;
+        }}
+
+        .stApp .st-key-continue_to_sales_analytics button p {{
+            font-size: 16px;
+            font-weight: 800;
+        }}
+
+        .stApp .st-key-dc_done_note {{ margin-top: -6px; }}
+        .stApp .st-key-dc_done_note p {{ margin: 0; line-height: 1.6; }}
+        .stApp .dvx-footer {{ margin-top: 18px; }}
+
+        @media (max-width: 700px) {{
+            .dc-grid {{ grid-template-columns: minmax(0, 1fr); gap: 18px; }}
+            .stApp [data-testid="stMain"] .st-key-dc_apply.st-key-dc_apply {{ padding: 20px 16px; }}
+            .stApp [data-testid="stTabPanel"] {{ padding: 16px; }}
         }}
 
         /* DATAFRAME */
@@ -598,16 +489,6 @@ def _apply_design():
             border-color: var(--dc-line) !important;
         }}
 
-        @media (max-width: 700px) {{
-            [data-testid="stMainBlockContainer"] {{
-                padding: 1rem !important;
-                border-radius: 16px !important;
-            }}
-
-            .dc-hero {{
-                padding: 22px 20px;
-            }}
-        }}
 
         </style>
         """
@@ -617,16 +498,6 @@ def _apply_design():
 # =========================================================
 # UI HELPERS
 # =========================================================
-
-def _section(title, subtitle=""):
-
-    render_html(
-        f'<div class="dc-section-title">{html.escape(str(title))}</div>'
-    )
-
-    if subtitle:
-        st.caption(subtitle)
-
 
 def _kpi(label, value, note):
 
@@ -651,6 +522,79 @@ def _breakdown_card(title, count, note):
             <div class="dc-breakdown-note">{html.escape(str(note))}</div>
         </div>
         """
+    )
+
+
+def _group_heading(title, caption):
+
+    render_html(
+        f"""
+        <div class="dc-group">
+            <h3>{html.escape(title)}</h3>
+            <p>{html.escape(caption)}</p>
+        </div>
+        """
+    )
+
+
+def _render_cleaning_plan(report):
+    """Show what Apply Cleaning does with each kind of record."""
+
+    if report["date_column"] is None:
+        date_note = "No date column was found, so dates are not checked."
+    else:
+        date_note = "Kept separately for you to review."
+
+    steps = [
+        (
+            "Repeated rows",
+            report["duplicate_count"],
+            "Removed, keeping one copy of each.",
+        ),
+        (
+            "Cancelled orders and returns",
+            len(report["cancelled"]) + len(report["returns"]),
+            "Set aside so they do not count as sales.",
+        ),
+        (
+            "Wrong quantity or price",
+            len(report["invalid"]),
+            "Left out because they would distort your totals.",
+        ),
+        (
+            "Missing dates",
+            report["missing_dates"],
+            date_note,
+        ),
+    ]
+
+    cards = "".join(
+        '<div class="dc-step"><div class="dc-step-top">'
+        f"<h4>{html.escape(title)}</h4>"
+        f'<span class="dc-step-count">{count:,}</span></div>'
+        f"<p>{html.escape(note)}</p></div>"
+        for title, count, note in steps
+    )
+
+    _group_heading(
+        "What will be cleaned",
+        "The number shows how many records each step affects.",
+    )
+    render_html(f'<div class="dc-grid">{cards}</div>')
+
+    _group_heading(
+        "Before and after",
+        "Your original file stays unchanged.",
+    )
+    render_html(
+        '<div class="dc-grid">'
+        '<div class="dc-total"><span>Before cleaning</span>'
+        f'<b>{report["original_count"]:,}</b>'
+        "<small>Records in your file</small></div>"
+        '<div class="dc-total after"><span>After cleaning</span>'
+        f'<b>{report["clean_count"]:,}</b>'
+        "<small>Clean sales records, ready for analysis</small></div>"
+        "</div>"
     )
 
 
@@ -880,6 +824,16 @@ def _get_cleaning_report(df):
             with timed_operation("data_cleaning"):
                 report = _prepare_cleaning(df)
 
+        # After login the saved cleaned data is restored without a report.
+        # Keep it when it matches what cleaning this file produces.
+        saved = st.session_state.get("cleaned_sales_dataset")
+        keep_saved = (
+            st.session_state.get("cleaning_dataset_key") is None
+            and isinstance(saved, pd.DataFrame)
+            and len(saved) == len(report["clean_sales"])
+            and list(saved.columns) == list(report["clean_sales"].columns)
+        )
+
         st.session_state["cached_cleaning_report"] = report
         st.session_state["cleaning_dataset_key"] = dataset_key
 
@@ -894,7 +848,8 @@ def _get_cleaning_report(df):
             "missing_date_records_dataset",
             "cleaning_report",
         ]:
-            st.session_state.pop(key, None)
+            if key != "cleaned_sales_dataset" or not keep_saved:
+                st.session_state.pop(key, None)
 
     return st.session_state["cached_cleaning_report"]
 
@@ -965,71 +920,73 @@ def _show_cleaning_completion():
     if saved_dataset is None:
         return
 
-    render_html(
-        """
-        <div class="dc-action">
-            <h3>Your business data is ready!</h3>
-            <p>
-                Your cleaned sales records have been prepared.
-                You can now explore revenue, products, customers
-                and business performance in Sales Analytics.
-            </p>
-        </div>
-        """
-    )
-
-    if st.session_state.get("cleaned_dataset_saved", False):
-
-        st.success(
-            "Your cleaned sales dataset has been saved to Supabase Storage."
-        )
-
-    else:
-
-        storage_message = st.session_state.get(
-            "cleaned_dataset_storage_message",
-            "The cleaned sales dataset is available in this session but has not been saved to cloud storage.",
-        )
-
-        st.warning(storage_message)
-
-    st.write("")
-
-    result_col, button_col = st.columns([2.5, 1.5], vertical_alignment="center")
-
-    with result_col:
+    with st.container(key="dc_done"):
 
         render_html(
-            f"""
-            <div class="dc-dataset-card">
-                <div class="dc-dataset-label">
-                    CLEAN SALES RECORDS
-                </div>
-                <div class="dc-dataset-value">
-                    {len(saved_dataset):,}
-                </div>
+            """
+            <div class="dc-action">
+                <h3>Your business data is ready!</h3>
+                <p>
+                    Your cleaned sales records have been prepared.
+                    You can now explore revenue, products, customers
+                    and business performance in Sales Analytics.
+                </p>
             </div>
             """
         )
 
-    with button_col:
+        if st.session_state.get("cleaned_dataset_saved", False):
 
-        if st.button(
-            "Continue to Sales Analytics →",
-            type="primary",
-            width="stretch",
-            key="continue_to_sales_analytics",
-        ):
+            st.success(
+                "Your cleaned sales dataset has been saved to Supabase Storage."
+            )
 
-            st.session_state["page"] = "Sales Analytics"
-            st.rerun()
+        else:
 
-    st.caption(
-        "Your original dataset is preserved. Cancelled orders, "
-        "returns, invalid records and missing-date records are "
-        "separately available in this session. Only cleaned sales "
-        "records are currently saved to Supabase Storage."
-    )
+            storage_message = st.session_state.get(
+                "cleaned_dataset_storage_message",
+                "The cleaned sales dataset is available in this session but has not been saved to cloud storage.",
+            )
+
+            st.warning(storage_message)
+
+        result_col, button_col = st.columns([1.2, 1], vertical_alignment="center")
+
+        with result_col:
+
+            render_html(
+                f"""
+                <div class="dc-dataset-card">
+                    <div class="dc-dataset-label">
+                        CLEAN SALES RECORDS
+                    </div>
+                    <div class="dc-dataset-value">
+                        {len(saved_dataset):,}
+                    </div>
+                </div>
+                """
+            )
+
+        with button_col:
+
+            if st.button(
+                "Continue to Sales Analytics →",
+                type="primary",
+                width="stretch",
+                key="continue_to_sales_analytics",
+            ):
+
+                st.session_state["page"] = "Sales Analytics"
+                st.rerun()
+
+        with st.container(key="dc_done_note"):
+
+            st.caption(
+                "Your original dataset is preserved. Cancelled orders, "
+                "returns, invalid records and missing-date records are "
+                "separately available in this session. Only cleaned sales "
+                "records are currently saved to Supabase Storage."
+            )
 
 
 # =========================================================
@@ -1039,55 +996,22 @@ def _show_cleaning_completion():
 def show_data_cleaning_page():
 
     _apply_design()
-    apply_polish()
+    apply_shell()
     _show_cleaning_content()
     render_footer()
 
 
 def _show_cleaning_content():
 
-    # Navigation & brand.
-    back_col, brand_col = st.columns([1.8, 3.7], vertical_alignment="center")
-
-    with back_col:
-
-        if st.button(
-            "← Back to Dashboard",
-            key="cleaning_back_dashboard",
-            width="stretch",
-        ):
-
-            st.session_state["page"] = "Dashboard"
-            st.rerun()
-
-    with brand_col:
-
-        render_html(
-            '<div style="display:flex;justify-content:flex-end;">'
-            '<div class="dc-brand">'
-            f'{_datavision_logo(28)}'
-            '<span>DataVision AI</span>'
-            '</div></div>'
-        )
-
-    # Hero.
-    render_html(
-        """
-        <div class="dc-hero">
-            <div class="dc-eyebrow">DATAVISION AI / DATA MANAGEMENT</div>
-            <h1>Data Cleaning & Preparation</h1>
-            <p>
-                Turn raw business records into reliable information.
-                Review data quality, identify problematic entries and
-                prepare your sales data for analytics and forecasting.
-            </p>
-            <div class="dc-status">● DATA QUALITY WORKSPACE</div>
-        </div>
-        """
+    render_top_bar("cleaning_back_dashboard")
+    render_hero(
+        "Data Management",
+        "Data Cleaning & Preparation",
+        "Review data quality, fix problem entries and prepare your sales for reporting.",
     )
 
     # Dataset.
-    original_df = st.session_state.get("uploaded_dataset")
+    original_df = get_uploaded_dataset()
 
     if original_df is None:
 
@@ -1114,7 +1038,7 @@ def _show_cleaning_content():
         return
 
     # Dataset overview.
-    _section(
+    render_section(
         "Dataset Overview",
         "Your uploaded business dataset.",
     )
@@ -1123,10 +1047,13 @@ def _show_cleaning_content():
 
     with info_col:
 
-        st.markdown("**Uploaded dataset**")
-
-        st.caption(
-            "Original file is preserved. Cleaning is performed on a separate copy."
+        render_html(
+            """
+            <div class="dc-dataset-card">
+                <div class="dc-dataset-label">UPLOADED DATASET</div>
+                <p>Original file is preserved. Cleaning is performed on a separate copy.</p>
+            </div>
+            """
         )
 
     with count_col:
@@ -1156,7 +1083,7 @@ def _show_cleaning_content():
         )
 
     # KPI overview.
-    _section(
+    render_section(
         "Data Quality Overview",
         "A quick summary of the current dataset condition.",
     )
@@ -1200,7 +1127,7 @@ def _show_cleaning_content():
             _kpi(label, value, note)
 
     # Quality breakdown.
-    _section(
+    render_section(
         "Data Quality Breakdown",
         "Explore the types of records identified during the review.",
     )
@@ -1268,7 +1195,7 @@ def _show_cleaning_content():
         )
 
     # Record inspection.
-    _section(
+    render_section(
         "Record Inspection",
         "Inspect individual records and understand why they were classified.",
     )
@@ -1327,30 +1254,18 @@ def _show_cleaning_content():
         )
 
     # Cleaning action panel.
-    render_html(
-        """
-        <div class="dc-action">
-            <h3>Prepare Your Business Data</h3>
-            <p>
-                Apply the cleaning process to prepare reliable sales
-                records for business analytics. Your original uploaded
-                dataset will remain unchanged.
-            </p>
-        </div>
-        """
+    render_section(
+        "Apply Cleaning",
+        "Check what will change, then prepare your sales records.",
     )
 
-    st.write("")
+    with st.container(key="dc_apply"):
 
-    left, right = st.columns([3, 1], vertical_alignment="center")
+        _render_cleaning_plan(report)
 
-    with left:
+        apply_area = st.container(key="dc_apply_action")
 
-        st.caption(
-            f'{report["clean_count"]:,} clean sales records will be prepared.'
-        )
-
-    with right:
+    with apply_area:
 
         if st.button(
             "Apply Cleaning →",

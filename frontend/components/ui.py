@@ -69,6 +69,10 @@ _CREATORS = (
 )
 
 
+def logo_img(size):
+    return _svg_img(_LOGO, size)
+
+
 def render_footer():
     """The single-line footer used on every workspace page."""
 
@@ -89,14 +93,14 @@ def render_footer():
 
 _TOKENS = {
     False: {
-        "surface": "#FFFFFF", "soft": "#F3EEFC", "ink": "#18122B",
-        "muted": "#5C5475", "line": "#D8CEF0", "accent": "#6A38D0",
+        "surface": "#FFFFFF", "soft": "#F2EEFC", "ink": "#18132B",
+        "muted": "#5E5775", "line": "#E1DCF0", "accent": "#6A38D0",
         "pink": "#D63A7A",
     },
     True: {
-        "surface": "#150E2B", "soft": "#1E153B", "ink": "#F7F4FF",
-        "muted": "#C4B9E3", "line": "#3A2A66", "accent": "#A78BFA",
-        "pink": "#FF69A8",
+        "surface": "#140E27", "soft": "#1F153B", "ink": "#F6F3FF",
+        "muted": "#A99EC9", "line": "#2E2252", "accent": "#9D7BFF",
+        "pink": "#FF6BA6",
     },
 }
 
@@ -223,6 +227,7 @@ _DARK_CSS = """
 }
 .stApp [data-testid="stDateInputField"] :is(div, span, svg, button),
 .stApp [data-testid="stSelectbox"] :is(input, div, svg) { color: var(--dvx-ink) !important; }
+.stApp [data-testid="stTooltipIcon"] svg { color: var(--dvx-muted) !important; stroke: var(--dvx-muted) !important; }
 .stApp input::placeholder { color: var(--dvx-muted) !important; opacity: .85; }
 .stApp :is([data-testid="stSlider"], [data-testid="stSelectSlider"])
     :is(p, div) { color: var(--dvx-ink); }

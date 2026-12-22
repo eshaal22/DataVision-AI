@@ -168,22 +168,21 @@ div[data-testid="InputInstructions"],
     display: none !important;
 }
 
-/* Spacious centered floating card */
+/* Full-screen page */
 [data-testid="stMainBlockContainer"],
 .block-container {
-    max-width: 1200px !important;
-    width: calc(100% - 36px) !important;
-    margin: 22px auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 100vh !important;
+    margin: 0 !important;
     padding: 0 !important;
     background: #FFFFFF !important;
-    border: 1.5px solid #D9CEF7 !important;
-    border-radius: 26px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
-    box-shadow:
-        0 24px 60px rgba(27, 17, 62, 0.14),
-        0 4px 16px rgba(113, 59, 219, 0.08) !important;
+    box-shadow: none !important;
 }
 
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {
@@ -201,7 +200,6 @@ div[data-testid="stHorizontalBlock"] {
 /* Outer left white pane */
 div[data-testid="stColumn"]:has(.dv-reg-left-anchor) {
     background: #FFFFFF !important;
-    border-top-left-radius: 25px !important;
     padding: 1.75rem 2.1rem !important;
     border-right: 1px solid #EAE2FA !important;
     overflow: visible !important;
@@ -213,7 +211,6 @@ div[data-testid="stColumn"]:has(.dv-reg-left-anchor) {
 div[data-testid="stColumn"]:has(.dv-reg-right-anchor) {
     position: relative !important;
     overflow: visible !important;
-    border-top-right-radius: 25px !important;
     background:
         radial-gradient(circle at 86% 16%, rgba(255, 255, 255, 0.22), transparent 42%),
         radial-gradient(circle at 16% 88%, rgba(24, 184, 166, 0.24), transparent 44%),
@@ -615,13 +612,35 @@ div[data-testid="stButton"] > button:hover {
     font-weight: 800;
 }
 
-@media (max-width: 860px) {
-    [data-testid="stMainBlockContainer"],
-    .block-container {
-        margin: 14px auto !important;
-        border-radius: 20px !important;
+@media (min-width: 861px) {
+    div[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .dv-reg-right-anchor) {
+        min-height: calc(100vh - 56px);
     }
 
+    div[data-testid="stColumn"]:has(.dv-reg-left-anchor) {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+    }
+
+    div[data-testid="stColumn"]:has(.dv-reg-left-anchor) > div {
+        flex: none !important;
+        width: 100% !important;
+        height: auto !important;
+        max-width: 820px !important;
+        margin-inline: auto !important;
+    }
+
+    div[data-testid="stColumn"]:has(.dv-reg-right-anchor) > div {
+        flex: none !important;
+        width: 100% !important;
+        height: auto !important;
+        max-width: 640px !important;
+        margin-inline: auto !important;
+    }
+}
+
+@media (max-width: 860px) {
     div[data-testid="stHorizontalBlock"] {
         flex-direction: column !important;
     }

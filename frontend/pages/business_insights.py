@@ -5,10 +5,19 @@ import streamlit as st
 
 from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.dataset_session import (
+    get_cleaned_dataset,
+    render_dataset_strip,
+)
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
     MONEY,
     PERCENT,
-    apply_polish,
     build_chart,
     chart_colors,
     render_footer,
@@ -235,13 +244,13 @@ def _theme():
         return {
             "dark": True,
             "bg": "#090612",
-            "surface": "#171029",
-            "soft": "#241941",
-            "text": "#F5F1FF",
-            "muted": "#C4B9DA",
-            "border": "#49395F",
-            "purple": "#B293FF",
-            "pink": "#FF78B7",
+            "surface": "#140E27",
+            "soft": "#1F153B",
+            "text": "#F6F3FF",
+            "muted": "#A99EC9",
+            "border": "#2E2252",
+            "purple": "#9D7BFF",
+            "pink": "#FF6BA6",
             "teal": "#42D8C5",
             "orange": "#FFAD42",
             "grid": "#49395F",
@@ -250,14 +259,14 @@ def _theme():
 
     return {
         "dark": False,
-        "bg": "#F2EEFC",
+        "bg": "#F4F3F9",
         "surface": "#FFFFFF",
-        "soft": "#F3EEFC",
-        "text": "#211638",
-        "muted": "#625B78",
-        "border": "#D6C9EC",
-        "purple": "#713BDB",
-        "pink": "#F04491",
+        "soft": "#F2EEFC",
+        "text": "#18132B",
+        "muted": "#5E5775",
+        "border": "#E1DCF0",
+        "purple": "#6A38D0",
+        "pink": "#D63A7A",
         "teal": "#18B8A6",
         "orange": "#FFAD42",
         "grid": "#E8E1F2",
@@ -282,24 +291,6 @@ def _apply_design(t):
         <style>
 
         @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-
-        html, body, .stApp,
-        [data-testid="stAppViewContainer"] {{
-            background: {t["bg"]} !important;
-            color: {t["text"]} !important;
-            font-family: 'Manrope', sans-serif !important;
-        }}
-
-        [data-testid="stMainBlockContainer"] {{
-            max-width: 1350px !important;
-            padding: 30px 35px 40px !important;
-            background: {t["surface"]} !important;
-            border: 1px solid {t["border"]} !important;
-            border-top: 4px solid {t["purple"]} !important;
-            border-radius: 22px !important;
-            box-shadow: 0 12px 35px rgba(0,0,0,.10);
-            margin: 20px auto 40px !important;
-        }}
 
         /* GENERAL TEXT */
 
@@ -332,62 +323,6 @@ def _apply_design(t):
         [data-testid="stCaptionContainer"],
         [data-testid="stCaptionContainer"] p {{
             color: {t["muted"]} !important;
-        }}
-
-        /* HERO */
-
-        .bi-hero {{
-            background: linear-gradient(
-                120deg,
-                #211638,
-                #572080,
-                #713BDB,
-                #D83B9B
-            );
-            padding: 42px;
-            border-radius: 22px;
-            margin: 15px 0 30px;
-            border: 1px solid rgba(255,255,255,.18);
-            box-shadow: 0 12px 30px rgba(113,59,219,.20);
-        }}
-
-        .bi-eyebrow {{
-            color: #E8D8FF !important;
-            font-size: 11px !important;
-            font-weight: 800 !important;
-            letter-spacing: 2px;
-            margin-bottom: 13px;
-        }}
-
-        .bi-hero h1 {{
-            color: #FFFFFF !important;
-            font-size: 36px !important;
-            font-weight: 900 !important;
-            margin: 0 0 12px !important;
-        }}
-
-        .bi-hero p {{
-            color: #F4ECFF !important;
-            font-size: 14px !important;
-            line-height: 1.9 !important;
-            max-width: 750px;
-        }}
-
-        /* SECTION HEADINGS */
-
-        .bi-section {{
-            color: {t["text"]} !important;
-            font-size: 21px !important;
-            font-weight: 850 !important;
-            margin: 30px 0 7px;
-            line-height: 1.4;
-        }}
-
-        .bi-subtitle {{
-            color: {t["muted"]} !important;
-            font-size: 12px !important;
-            line-height: 1.7;
-            margin-bottom: 18px;
         }}
 
         /* KPI CARDS */
@@ -513,44 +448,10 @@ def _apply_design(t):
             color: {t["purple"]} !important;
         }}
 
-        /* BUTTONS */
-
-        .stButton > button,
-        .stDownloadButton > button {{
-            background: {t["button"]} !important;
-            color: {t["text"]} !important;
-            border: 1px solid {t["border"]} !important;
-            border-radius: 12px !important;
-            min-height: 45px;
-            font-weight: 750 !important;
-            transition: .2s ease;
-        }}
-
-        .stButton > button:hover,
-        .stDownloadButton > button:hover {{
-            border-color: {t["pink"]} !important;
-            color: {t["pink"]} !important;
-            transform: translateY(-2px);
-        }}
-
         hr {{
             border-color: {t["border"]} !important;
         }}
 
-        @media(max-width: 768px) {{
-            [data-testid="stMainBlockContainer"] {{
-                padding: 17px !important;
-                margin: 8px !important;
-            }}
-
-            .bi-hero {{
-                padding: 25px;
-            }}
-
-            .bi-hero h1 {{
-                font-size: 27px !important;
-            }}
-        }}
 
         </style>
         """
@@ -624,18 +525,6 @@ def _money(value):
     return f"{float(value):,.2f}"
 
 
-def _section(title, subtitle=""):
-
-    _render_html(
-        f'<div class="bi-section">{html.escape(title)}</div>'
-    )
-
-    if subtitle:
-        _render_html(
-            f'<div class="bi-subtitle">{html.escape(subtitle)}</div>'
-        )
-
-
 def _card(label, value, note):
 
     _render_html(
@@ -702,31 +591,21 @@ def show_business_insights_page():
 
     t = _theme()
     _apply_design(t)
-    apply_polish()
+    apply_shell()
 
-    # -----------------------------------------------------
-    # HERO
-    # -----------------------------------------------------
-
-    _render_html(
-        """
-        <div class="bi-hero">
-            <div class="bi-eyebrow">DATAVISION AI / BUSINESS INTELLIGENCE</div>
-            <h1>Business Insights</h1>
-            <p>
-                Turn your sales data into meaningful business decisions.
-                Explore revenue trends, product performance, customer
-                activity and market opportunities in one place.
-            </p>
-        </div>
-        """
+    render_top_bar("bi_back_dashboard_top")
+    render_hero(
+        "Business Intelligence",
+        "Business Insights",
+        "See revenue trends, top products, customer activity and market opportunities.",
     )
 
     # -----------------------------------------------------
     # LOAD DATA
     # -----------------------------------------------------
 
-    cleaned_df = st.session_state.get("cleaned_sales_dataset")
+    cleaned_df = get_cleaned_dataset()
+    render_dataset_strip(cleaned_df)
 
     if (
         cleaned_df is None
@@ -771,63 +650,65 @@ def show_business_insights_page():
     # FILTERS
     # -----------------------------------------------------
 
-    _section(
+    render_section(
         "Explore Your Data",
         "Use filters to focus on a particular period or business area.",
     )
 
     dates = product = market = None
 
-    if date_col is not None and df["_date"].notna().any():
+    with st.container(key="dvx_filters_insights"):
 
-        min_date = df["_date"].min().date()
-        max_date = df["_date"].max().date()
+        if date_col is not None and df["_date"].notna().any():
 
-        date_range = st.date_input(
-            "Select sales date range",
-            value=(min_date, max_date),
-            min_value=min_date,
-            max_value=max_date,
-            key="bi_date_range",
-        )
+            min_date = df["_date"].min().date()
+            max_date = df["_date"].max().date()
 
-        dates = (
-            tuple(date_range)
-            if isinstance(date_range, (tuple, list))
-            else (date_range,)
-        )
-
-    filter_cols = st.columns(2)
-
-    if product_col is not None:
-
-        with filter_cols[0]:
-
-            products = _cached_options(data_key, product_col, df)
-
-            selected_product = st.selectbox(
-                "Product filter",
-                ["All Products"] + products,
-                key="bi_product_filter",
+            date_range = st.date_input(
+                "Select sales date range",
+                value=(min_date, max_date),
+                min_value=min_date,
+                max_value=max_date,
+                key="bi_date_range",
             )
 
-            if selected_product != "All Products":
-                product = selected_product
-
-    if country_col is not None:
-
-        with filter_cols[1]:
-
-            markets = _cached_options(data_key, country_col, df)
-
-            selected_market = st.selectbox(
-                "Market filter",
-                ["All Markets"] + markets,
-                key="bi_market_filter",
+            dates = (
+                tuple(date_range)
+                if isinstance(date_range, (tuple, list))
+                else (date_range,)
             )
 
-            if selected_market != "All Markets":
-                market = selected_market
+        filter_cols = st.columns(2)
+
+        if product_col is not None:
+
+            with filter_cols[0]:
+
+                products = _cached_options(data_key, product_col, df)
+
+                selected_product = st.selectbox(
+                    "Product filter",
+                    ["All Products"] + products,
+                    key="bi_product_filter",
+                )
+
+                if selected_product != "All Products":
+                    product = selected_product
+
+        if country_col is not None:
+
+            with filter_cols[1]:
+
+                markets = _cached_options(data_key, country_col, df)
+
+                selected_market = st.selectbox(
+                    "Market filter",
+                    ["All Markets"] + markets,
+                    key="bi_market_filter",
+                )
+
+                if selected_market != "All Markets":
+                    market = selected_market
 
     filtered_df = _cached_filter(
         data_key, dates, product, market, df, product_col, country_col
@@ -856,7 +737,7 @@ def show_business_insights_page():
     total_customers = summary["customers"]
     total_records = len(filtered_df)
 
-    _section(
+    render_section(
         "Business Performance Overview",
         "Your key business numbers based on the selected filters.",
     )
@@ -899,7 +780,7 @@ def show_business_insights_page():
 
         st.markdown("---")
 
-        _section(
+        render_section(
             "Revenue Performance",
             "Understand how your business revenue changes over time.",
         )
@@ -999,7 +880,7 @@ def show_business_insights_page():
 
         # REVENUE INSIGHTS
 
-        _section(
+        render_section(
             "Revenue Insights",
             "Important findings from your selected sales period.",
         )
@@ -1049,7 +930,7 @@ def show_business_insights_page():
 
         st.markdown("---")
 
-        _section(
+        render_section(
             "Product Performance",
             "Discover which products contribute the most revenue.",
         )
@@ -1085,7 +966,7 @@ def show_business_insights_page():
 
         st.markdown("---")
 
-        _section(
+        render_section(
             "Customer Analysis",
             "Explore your highest contributing customers.",
         )
@@ -1129,7 +1010,7 @@ def show_business_insights_page():
 
         st.markdown("---")
 
-        _section(
+        render_section(
             "Market Performance",
             "Compare revenue across countries, regions or markets.",
         )
@@ -1163,7 +1044,7 @@ def show_business_insights_page():
 
     st.markdown("---")
 
-    _section(
+    render_section(
         "Business Summary",
         "A final overview of the selected sales information.",
     )
@@ -1203,7 +1084,7 @@ def show_business_insights_page():
 
     st.markdown("---")
 
-    _section(
+    render_section(
         "Download Business Report",
         "Export the filtered sales records used in this analysis.",
     )

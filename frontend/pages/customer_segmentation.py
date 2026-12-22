@@ -4,10 +4,19 @@ import pandas as pd
 import streamlit as st
 
 from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.dataset_session import (
+    get_cleaned_dataset,
+    render_dataset_strip,
+)
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
     MONEY,
     WHOLE,
-    apply_polish,
     build_chart,
     chart_colors,
     render_footer,
@@ -26,28 +35,28 @@ from models.customer_clustering import (
 def _theme():
     if st.session_state.get("dashboard_dark_mode", False):
         return {
-            "bg": "#0A0712",
-            "frame": "#151026",
-            "card": "#1B142E",
-            "text": "#F5F0FF",
-            "muted": "#C7BBE0",
-            "border": "#493765",
-            "purple": "#B995FF",
-            "pink": "#FF78B7",
+            "bg": "#090612",
+            "frame": "#130D24",
+            "card": "#140E27",
+            "text": "#F6F3FF",
+            "muted": "#A99EC9",
+            "border": "#2E2252",
+            "purple": "#9D7BFF",
+            "pink": "#FF6BA6",
             "teal": "#42D8C5",
             "orange": "#FFAD42",
             "grid": "#34274A",
         }
 
     return {
-        "bg": "#ECE7F8",
-        "frame": "#F7F5FC",
+        "bg": "#F4F3F9",
+        "frame": "#FFFFFF",
         "card": "#FFFFFF",
-        "text": "#211638",
-        "muted": "#716982",
-        "border": "#DED4EF",
-        "purple": "#713BDB",
-        "pink": "#F04491",
+        "text": "#18132B",
+        "muted": "#5E5775",
+        "border": "#E1DCF0",
+        "purple": "#6A38D0",
+        "pink": "#D63A7A",
         "teal": "#18B8A6",
         "orange": "#FFAD42",
         "grid": "#EEE9F5",
@@ -93,86 +102,6 @@ def _bottom_navigation():
 def _apply_styles(t):
     st.html(f"""
     <style>
-    [data-testid="stAppViewContainer"] {{
-        background: {t["bg"]} !important;
-    }}
-
-    [data-testid="stMain"] {{
-        background: transparent !important;
-    }}
-
-    [data-testid="stHeader"] {{
-        background: transparent !important;
-    }}
-
-    [data-testid="stMainBlockContainer"] {{
-        max-width: 1300px !important;
-        margin: 22px auto 45px !important;
-        padding: 34px !important;
-        background: {t["frame"]} !important;
-        border: 2px solid {t["border"]} !important;
-        border-radius: 25px !important;
-        box-shadow: 0 15px 45px rgba(80,45,140,0.12);
-    }}
-
-    .seg-hero {{
-        background: linear-gradient(125deg, #21183F, #713BDB 60%, #F04491);
-        padding: 42px;
-        border-radius: 22px;
-        color: white;
-        margin: 18px 0 30px;
-        position: relative;
-        overflow: hidden;
-        border: 1px solid rgba(255,255,255,0.25);
-    }}
-
-    .seg-hero:after {{
-        content: "";
-        position: absolute;
-        width: 190px;
-        height: 190px;
-        border-radius: 50%;
-        right: -45px;
-        top: -65px;
-        background: rgba(255,255,255,0.10);
-    }}
-
-    .seg-hero-label {{
-        color: #E9DFFF;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 2px;
-    }}
-
-    .seg-hero h1 {{
-        color: white !important;
-        font-size: 35px !important;
-        font-weight: 850 !important;
-        margin: 12px 0 !important;
-    }}
-
-    .seg-hero p {{
-        color: #F4EFFF !important;
-        font-size: 14px;
-        line-height: 1.8;
-        max-width: 760px;
-        margin: 0;
-    }}
-
-    .seg-heading {{
-        color: {t["text"]};
-        font-size: 21px;
-        font-weight: 850;
-        margin-top: 30px;
-        margin-bottom: 5px;
-    }}
-
-    .seg-subheading {{
-        color: {t["muted"]};
-        font-size: 12px;
-        margin-bottom: 18px;
-    }}
-
     .seg-card {{
         background: {t["card"]};
         border: 1.5px solid {t["border"]};
@@ -258,21 +187,6 @@ def _apply_styles(t):
         font-weight: 700 !important;
     }}
 
-    [data-testid="stButton"] button,
-    [data-testid="stDownloadButton"] button {{
-        border-radius: 12px !important;
-        min-height: 43px !important;
-        font-weight: 750 !important;
-        transition: all 0.2s ease !important;
-    }}
-
-    [data-testid="stButton"] button:hover,
-    [data-testid="stDownloadButton"] button:hover {{
-        transform: translateY(-2px);
-        border-color: {t["pink"]} !important;
-        box-shadow: 0 7px 18px rgba(240,68,145,0.15);
-    }}
-
     .seg-insight {{
         background: {t["card"]};
         border: 1.5px solid {t["border"]};
@@ -288,20 +202,6 @@ def _apply_styles(t):
         color: {t["purple"]};
     }}
 
-    @media(max-width: 768px) {{
-        [data-testid="stMainBlockContainer"] {{
-            padding: 17px !important;
-            margin: 8px !important;
-        }}
-
-        .seg-hero {{
-            padding: 25px;
-        }}
-
-        .seg-hero h1 {{
-            font-size: 27px !important;
-        }}
-    }}
     </style>
     """)
 
@@ -309,13 +209,6 @@ def _apply_styles(t):
 # ============================================================
 # PAGE COMPONENTS
 # ============================================================
-
-def _heading(title, subtitle):
-    st.html(f"""
-    <div class="seg-heading">{html.escape(title)}</div>
-    <div class="seg-subheading">{html.escape(subtitle)}</div>
-    """)
-
 
 def _group_card(title, count, sales, percentage, color):
     st.html(f"""
@@ -358,36 +251,18 @@ def _cached_clusters(key, number_of_groups, _customers):
 def show_customer_segmentation_page():
     t = _theme()
     _apply_styles(t)
-    apply_polish()
+    apply_shell()
 
-    # Top navigation
-    left, right = st.columns([5, 2])
-
-    with left:
-        st.caption("DATAVISION AI  /  CUSTOMER ANALYSIS")
-
-    with right:
-        if st.button(
-            "← Back to Dashboard",
-            key="seg_back_dashboard",
-            width="stretch",
-        ):
-            _go_to("Dashboard")
-
-    # Hero
-    st.html("""
-    <div class="seg-hero">
-        <div class="seg-hero-label">UNDERSTAND YOUR CUSTOMERS</div>
-        <h1>Customer Segmentation</h1>
-        <p>
-            Discover your most valuable customers, understand buying habits,
-            identify customers who may stop purchasing, and make better business decisions.
-        </p>
-    </div>
-    """)
+    render_top_bar("seg_back_dashboard")
+    render_hero(
+        "Customer Analysis",
+        "Customer Segmentation",
+        "Find your best customers, learn their habits and spot who may stop buying.",
+    )
 
     # Get uploaded and cleaned data
-    df = st.session_state.get("cleaned_sales_dataset")
+    df = get_cleaned_dataset()
+    render_dataset_strip(df)
 
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         st.warning("No cleaned sales data found. Please upload and clean your data first.")
@@ -412,27 +287,28 @@ def show_customer_segmentation_page():
         return
 
     # Algorithm settings
-    _heading(
+    render_section(
         "Segmentation Settings",
         "Choose how many customer groups the K-Means algorithm should find.",
     )
 
-    setting_col, info_col = st.columns([1, 2])
+    with st.container(key="dvx_filters_groups"):
+        setting_col, info_col = st.columns([1, 2])
 
-    with setting_col:
-        number_of_groups = st.select_slider(
-            "Number of customer groups",
-            options=[2, 3, 4, 5],
-            value=4,
-            key="seg_number_of_groups",
-        )
+        with setting_col:
+            number_of_groups = st.select_slider(
+                "Number of customer groups",
+                options=[2, 3, 4, 5],
+                value=4,
+                key="seg_number_of_groups",
+            )
 
-    with info_col:
-        st.info(
-            "K-Means compares customer purchase patterns and places similar "
-            "customers into the same group. The final number may be lower "
-            "if your dataset does not contain enough different customers."
-        )
+        with info_col:
+            st.info(
+                "K-Means compares customer purchase patterns and places similar "
+                "customers into the same group. The final number may be lower "
+                "if your dataset does not contain enough different customers."
+            )
 
     with st.spinner("Analyzing customer purchase behaviour..."):
         customers, error = _cached_clusters(
@@ -451,7 +327,7 @@ def show_customer_segmentation_page():
     # CUSTOMER OVERVIEW
     # --------------------------------------------------------
 
-    _heading(
+    render_section(
         "Your Customer Overview",
         "A summary of your customers and their purchase activity.",
     )
@@ -482,7 +358,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "Your Customer Groups",
         "The algorithm has grouped customers according to their buying behaviour.",
     )
@@ -531,7 +407,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "RFM Customer Analysis",
         "RFM looks at how recently, how often, and how much each customer buys.",
     )
@@ -600,7 +476,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "Customer Group Comparison",
         "Compare the number of customers and sales contribution of each group.",
     )
@@ -653,7 +529,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "Customer Spending Patterns",
         "See how purchase frequency and spending differ between customers.",
     )
@@ -687,24 +563,25 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "Customer Details",
         "Search and filter your customers to explore their purchase behaviour.",
     )
 
     group_options = ["All Customers"] + group_summary["Customer Group"].tolist()
 
-    selected_group = st.selectbox(
-        "Filter by customer group",
-        group_options,
-        key="seg_customer_filter",
-    )
+    with st.container(key="dvx_filters_customers"):
+        selected_group = st.selectbox(
+            "Filter by customer group",
+            group_options,
+            key="seg_customer_filter",
+        )
 
-    search_text = st.text_input(
-        "Search customer ID",
-        placeholder="Enter a customer ID...",
-        key="seg_customer_search",
-    )
+        search_text = st.text_input(
+            "Search customer ID",
+            placeholder="Enter a customer ID...",
+            key="seg_customer_search",
+        )
 
     display_data = customers
 
@@ -761,7 +638,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "Download Customer Report",
         "Save your customer groups and RFM results as a CSV file.",
     )
@@ -788,7 +665,7 @@ def show_customer_segmentation_page():
 
     st.markdown("---")
 
-    _heading(
+    render_section(
         "What Your Business Should Notice",
         "A quick finding from your customer data.",
     )

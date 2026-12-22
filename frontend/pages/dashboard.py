@@ -1,5 +1,6 @@
 import base64
 import html
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -8,17 +9,24 @@ import streamlit as st
 from backend.authentication import logout_user
 from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key
-from frontend.components.ui import apply_polish, render_footer, render_html
+from frontend.components.shell import (
+    apply_shell,
+    render_brand,
+    render_hero,
+    render_section,
+)
+from frontend.components.ui import render_footer, render_html
 
 
+# Page, Material icon, menu label.
 NAV_ITEMS = [
     ("Dashboard", "home", "Dashboard"),
     ("Data Upload", "upload", "Upload Dataset"),
-    ("Data Cleaning", "file", "Data Cleaning"),
-    ("Sales Analytics", "chart", "Sales Analytics"),
-    ("Sales Forecasting", "trend", "Sales Forecast"),
-    ("Customer Segmentation", "users", "Customer Segments"),
-    ("Business Insights", "spark", "Business Insights"),
+    ("Data Cleaning", "auto_awesome", "Data Cleaning"),
+    ("Sales Analytics", "bar_chart", "Sales Analytics"),
+    ("Sales Forecasting", "trending_up", "Sales Forecast"),
+    ("Customer Segmentation", "group", "Customer Segments"),
+    ("Business Insights", "lightbulb", "Business Insights"),
 ]
 
 ICON_PATHS = {
@@ -30,6 +38,7 @@ ICON_PATHS = {
     "chart": '<path d="M18 20V10M12 20V4M6 20v-6"/>',
     "trend": '<path d="M22 7l-8.5 8.5-5-5L2 17M16 7h6v6"/>',
     "spark": '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>',
+    "gear": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.8-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.1 14H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.1V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 10H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     "file": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
 }
 
@@ -90,13 +99,12 @@ THEMES = {
     False: {
         "bg": "#F4F3F9",
         "surface": "#FFFFFF",
-        "soft": "#EFEBF9",
+        "soft": "#F2EEFC",
         "ink": "#18132B",
         "muted": "#5E5775",
-        "line": "#D3C9EA",
+        "line": "#E1DCF0",
         "accent": "#6A38D0",
         "accent_alt": "#D63A7A",
-        "side": "#1B1133",
         "hero": "linear-gradient(125deg, #1E123B 0%, #441E7E 58%, #6A38D0 100%)",
         "pill_bg": "rgba(255, 255, 255, 0.12)",
         "pill_fg": "#F7B2CE",
@@ -106,14 +114,13 @@ THEMES = {
     },
     True: {
         "bg": "#090612",
-        "surface": "#150E29",
-        "soft": "#1D1436",
+        "surface": "#140E27",
+        "soft": "#1F153B",
         "ink": "#F6F3FF",
-        "muted": "#B9AFD6",
-        "line": "#3B2D66",
+        "muted": "#A99EC9",
+        "line": "#2E2252",
         "accent": "#9D7BFF",
         "accent_alt": "#FF6BA6",
-        "side": "#07040E",
         "hero": "linear-gradient(125deg, #140B29 0%, #2D145C 52%, #5A238F 100%)",
         "pill_bg": "rgba(56, 232, 209, 0.14)",
         "pill_fg": "#5EF2DF",
@@ -124,38 +131,17 @@ THEMES = {
 }
 
 CSS = """
-html body .stApp {
-    background: var(--bg);
-    color: var(--ink);
-}
-
 .stApp, .stApp button, .stApp p, .stApp div[class^="dv-"] {
     font-family: 'Manrope', sans-serif;
 }
 
-header[data-testid="stHeader"] {
-    background: transparent;
+/* Leave room for the button that opens the sidebar. */
+.stApp:has([data-testid="stExpandSidebarButton"]) .st-key-dv_top_bar {
+    padding-left: 36px;
 }
 
 [data-testid="stExpandSidebarButton"] * {
     color: var(--muted) !important;
-}
-
-div[data-testid="stDecoration"], #MainMenu, .stAppDeployButton {
-    display: none;
-}
-
-div[data-testid="stMainBlockContainer"] {
-    max-width: 1240px;
-    padding: 2.75rem 2rem 2rem;
-}
-
-section[data-testid="stSidebar"] {
-    background: var(--side);
-}
-
-section[data-testid="stSidebar"][aria-expanded="true"] {
-    min-width: 264px;
 }
 
 .dv-brand {
@@ -164,123 +150,6 @@ section[data-testid="stSidebar"][aria-expanded="true"] {
     gap: 11px;
     font-weight: 800;
     font-size: 17px;
-}
-
-.dv-side {
-    color: #F6F3FF;
-    padding-bottom: 16px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid #2A1F4A;
-}
-
-.dv-user {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #F6F3FF;
-    font-weight: 700;
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid #2A1F4A;
-    overflow-wrap: anywhere;
-}
-
-.dv-avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent_alt), var(--accent));
-    color: #FFFFFF;
-    display: grid;
-    place-items: center;
-    flex: none;
-    font-size: 13px;
-}
-
-html body .stApp .stButton button {
-    min-height: 42px;
-    border-radius: 10px;
-    font-weight: 700;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1.5px solid var(--outline);
-    transition: transform .18s ease, box-shadow .18s ease,
-                background .18s ease, border-color .18s ease;
-}
-
-html body .stApp .stButton button:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent);
-    background: var(--soft);
-    box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-html body .stApp .stButton button:focus-visible {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-}
-
-html body .stApp section[data-testid="stSidebar"] .stButton button {
-    justify-content: flex-start;
-    background: transparent;
-    border-color: #2A1F4A;
-    color: #D9D0F2;
-}
-
-html body .stApp section[data-testid="stSidebar"] .stButton button:hover {
-    background: #1D1436;
-    color: #FFFFFF;
-    border-color: var(--accent_alt);
-}
-
-html body .stApp section[data-testid="stSidebar"] .st-key-nav_dashboard button {
-    background: #271A4A;
-    border-color: var(--accent);
-    color: #FFFFFF;
-    box-shadow: inset 3px 0 0 var(--accent_alt);
-}
-
-html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logout button {
-    justify-content: center;
-    border-color: #36275E;
-    margin-top: 10px;
-}
-
-.dv-hero {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 28px;
-    background: var(--hero);
-    color: #FFFFFF;
-    border-radius: 20px;
-    padding: 26px 30px;
-    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-    box-shadow: 0 8px 20px rgba(8, 4, 20, .18);
-}
-
-.dv-hero-pill {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: .07em;
-    text-transform: uppercase;
-    color: var(--pill_fg);
-    background: var(--pill_bg);
-    padding: 4px 10px;
-    border-radius: 999px;
-    margin-bottom: 10px;
-}
-
-.dv-hero-top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.dv-hero-top .dv-hero-pill {
-    margin: 0;
 }
 
 .dv-status {
@@ -306,25 +175,6 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
 .dv-status.uploaded i { background: #FFAD42; }
 .dv-status.cleaned i { background: #38E8D1; }
 
-.dv-hero h1 {
-    overflow-wrap: anywhere;
-    font-size: clamp(25px, 3.2vw, 35px);
-    font-weight: 800;
-    letter-spacing: -.03em;
-    color: #FFFFFF;
-    margin: 0 0 8px;
-    padding: 0;
-    line-height: 1.15;
-}
-
-.dv-hero p {
-    color: var(--hero_sub);
-    max-width: 58ch;
-    margin: 0;
-    line-height: 1.6;
-    font-size: 14.5px;
-}
-
 .dv-bars {
     display: flex;
     align-items: flex-end;
@@ -341,28 +191,6 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
 
 .dv-bars i:last-child {
     background: var(--bar_hi);
-}
-
-.dv-head {
-    margin: 10px 0 0;
-    padding: 1px 0 1px 13px;
-    border-left: 4px solid var(--accent);
-    border-radius: 3px;
-}
-
-.dv-head h2 {
-    font-size: 19px;
-    font-weight: 800;
-    letter-spacing: -.02em;
-    color: var(--ink);
-    margin: 0;
-    padding: 0;
-}
-
-.dv-head p {
-    font-size: 13.5px;
-    color: var(--muted);
-    margin: 1px 0 0;
 }
 
 .dv-kpi {
@@ -483,70 +311,240 @@ html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logo
     margin: 0;
 }
 
-.dv-brand:not(.dv-side) {
-    background: var(--surface);
-    padding: 6px 14px 6px 8px;
-    border: 1.5px solid var(--outline);
-    border-radius: 12px;
+/* Feedback card. It shares the border and hover lift of the cards above. */
+.stApp [class*="st-key-dv_card_"].st-key-dv_card_feedback {
+    margin-top: 10px;
+    padding: 22px 24px !important;
+    border-radius: 18px !important;
 }
 
-.dv-user {
-    border: 1.5px solid #2A1F4A;
-    border-radius: 12px;
-    padding: 10px 12px;
+.dv-feedback h3 {
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.35;
 }
 
-html body .stApp,
-html body [data-testid="stAppViewContainer"],
-html body [data-testid="stMain"] {
-    background: var(--bg) !important;
+.dv-feedback p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.55;
 }
 
-html body [data-testid="stMainBlockContainer"] {
+.stApp .st-key-dv_card_feedback [data-testid="stWidgetLabel"] p {
+    color: var(--ink) !important;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.stApp .st-key-dv_card_feedback [data-testid="stTextAreaRootElement"] {
+    border: 1.5px solid var(--dvx-edge) !important;
+    border-radius: 12px !important;
+    background: var(--soft) !important;
+}
+
+.stApp .st-key-dv_card_feedback [data-testid="stTextAreaRootElement"]:focus-within {
+    border-color: var(--accent) !important;
+}
+
+.stApp .st-key-dv_card_feedback textarea {
     background: transparent !important;
-    padding-top: 2.5rem !important;
+    color: var(--ink) !important;
+    caret-color: var(--ink);
 }
 
-[data-testid="stElementContainer"]:has(style) {
-    display: none;
+.stApp .st-key-dv_card_feedback textarea::placeholder {
+    color: var(--muted) !important;
+    opacity: 1;
 }
 
-[data-testid="stMain"] [data-testid="stVerticalBlock"] {
-    gap: 1rem !important;
+.stApp .st-key-dv_card_feedback [data-testid="stFormSubmitButton"] button {
+    min-height: 46px;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: linear-gradient(95deg, #6A38D0, #D63A7A) !important;
+    transition: transform .22s ease, box-shadow .22s ease;
 }
 
-[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
-    gap: .8rem !important;
+.stApp .st-key-dv_card_feedback [data-testid="stFormSubmitButton"] button p {
+    color: #FFFFFF !important;
+    font-weight: 800;
 }
 
-[data-testid="stMarkdownContainer"] {
-    margin-bottom: 0 !important;
+.stApp .st-key-dv_card_feedback [data-testid="stFormSubmitButton"] button:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
-.stApp .dv-hero h1,
-.stApp .dv-head h2,
-.stApp .dv-tool h3 {
-    font-family: 'Manrope', sans-serif !important;
-}
-
+/* Sidebar: always dark, in both light and dark mode. */
 html body section[data-testid="stSidebar"],
 html body section[data-testid="stSidebar"] > div {
-    background: var(--side) !important;
+    background: linear-gradient(180deg, #150C2A 0%, #0B0617 100%) !important;
 }
 
 section[data-testid="stSidebar"] {
-    border-right: 1.5px solid var(--outline);
+    border-right: 1px solid #2C2050;
+}
+
+section[data-testid="stSidebar"][aria-expanded="true"] {
+    min-width: 276px;
+}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] * {
+    color: #B9AFD6 !important;
+}
+
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+    gap: 5px !important;
+}
+
+.dv-side {
+    color: #F6F3FF;
+    margin-bottom: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #2C2050;
+}
+
+.dv-side div {
+    line-height: 1.25;
+}
+
+.dv-side small {
+    display: block;
+    margin-top: 3px;
+    color: #A79BCB;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton button {
+    justify-content: flex-start;
+    min-height: 42px;
+    padding: 8px 13px;
+    border: 1px solid transparent !important;
+    border-radius: 11px !important;
+    background: transparent !important;
+    color: #CFC5EA !important;
+    text-align: left;
+    box-shadow: none;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton button > div,
+html body .stApp section[data-testid="stSidebar"] .stButton button > div > span {
+    justify-content: flex-start;
+    gap: 11px;
+    width: 100%;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton button p {
+    color: inherit !important;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton [data-testid="stIconMaterial"] {
+    font-size: 20px;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton button:hover {
+    transform: none;
+    border-color: #3D2D6B !important;
+    background: rgba(157, 123, 255, .12) !important;
+    color: #FFFFFF !important;
+    box-shadow: none;
+}
+
+html body .stApp section[data-testid="stSidebar"] .stButton button[data-testid="stBaseButton-primary"],
+html body .stApp section[data-testid="stSidebar"] .stButton button[data-testid="stBaseButton-primary"]:hover {
+    border-color: rgba(240, 150, 255, .6) !important;
+    background: linear-gradient(95deg, #7C3AED, #C026D3) !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 0 16px rgba(176, 58, 230, .42);
+}
+
+section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logout {
+    margin-top: 12px;
+    padding-top: 17px;
+    border-top: 1px solid #2C2050;
+}
+
+html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logout button {
+    border-color: rgba(251, 113, 133, .3) !important;
+    background: rgba(190, 24, 60, .17) !important;
+    color: #FDA4B5 !important;
+}
+
+html body .stApp section[data-testid="stSidebar"] .st-key-dashboard_sidebar_logout button:hover {
+    border-color: rgba(251, 113, 133, .6) !important;
+    background: rgba(190, 24, 60, .32) !important;
+    color: #FFE1E7 !important;
+}
+
+.dv-user {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-top: 12px;
+    padding: 11px 12px;
+    border: 1px solid #2C2050;
+    border-radius: 13px;
+    background: rgba(157, 123, 255, .07);
+}
+
+.dv-user-text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.dv-user-text strong {
+    display: block;
+    overflow: hidden;
+    color: #F6F3FF;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dv-user-text small {
+    color: #A79BCB;
+    font-size: 11.5px;
+}
+
+.dv-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #D63A7A, #7C3AED);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.dv-avatar::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 11px;
+    height: 11px;
+    border: 2px solid #150C2A;
+    border-radius: 50%;
+    background: #34D399;
 }
 
 @media (max-width: 700px) {
-    div[data-testid="stMainBlockContainer"] {
-        padding: 2.75rem 1rem 1.5rem;
-    }
-
-    .dv-hero {
-        padding: 24px 20px;
-    }
-
     .dv-bars {
         display: none;
     }
@@ -613,9 +611,10 @@ def _datavision_logo(size: int = 34) -> str:
 
 
 def _svg_icon(kind: str, size: int = 19, color: str = "accent") -> str:
-    """An icon in a theme colour. st.html removes inline SVG, so use an image."""
+    """An icon in a theme or CSS colour. st.html removes inline SVG, so use an image."""
 
-    stroke = THEMES[bool(st.session_state.get("dashboard_dark_mode"))][color]
+    theme = THEMES[bool(st.session_state.get("dashboard_dark_mode"))]
+    stroke = theme.get(color, color)
 
     return _svg_img(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
@@ -789,7 +788,7 @@ def _inject_dashboard_css(is_dark: bool):
     )
 
     _render(f"<style>{font}\n:root{{{tokens}}}\n{CSS}</style>")
-    apply_polish()
+    apply_shell(sidebar=True)
 
 
 # ==================================================
@@ -816,34 +815,24 @@ def _handle_logout():
 # DASHBOARD COMPONENTS
 # ==================================================
 
-def _section_head(title: str, subtitle: str):
-    safe_title = html.escape(title)
-    safe_subtitle = html.escape(subtitle)
-
-    _render(
-        f'<div class="dv-head">'
-        f'<h2>{safe_title}</h2>'
-        f'<p>{safe_subtitle}</p>'
-        '</div>'
-    )
-
-
 def _render_sidebar(display_name: str, initials: str):
     with st.sidebar:
         _render(
             '<div class="dv-brand dv-side">'
-            f'{_datavision_logo(34)}'
-            'DataVision AI</div>'
+            f'{_datavision_logo(38)}'
+            '<div>DataVision AI'
+            '<small>Business Intelligence Suite</small></div></div>'
         )
 
         current_page = st.session_state.get("page", "Dashboard")
 
-        for page_name, _, label in NAV_ITEMS:
+        for page_name, icon, label in NAV_ITEMS:
             key = f"nav_{page_name.lower().replace(' ', '_')}"
 
             if st.button(
                 label,
                 key=key,
+                icon=f":material/{icon}:",
                 width="stretch",
                 type="primary" if page_name == current_page else "secondary",
             ):
@@ -853,6 +842,7 @@ def _render_sidebar(display_name: str, initials: str):
         if st.button(
             "Sign Out",
             key="dashboard_sidebar_logout",
+            icon=":material/logout:",
             width="stretch",
         ):
             _handle_logout()
@@ -860,7 +850,9 @@ def _render_sidebar(display_name: str, initials: str):
         _render(
             '<div class="dv-user">'
             f'<span class="dv-avatar">{initials}</span>'
-            f'{display_name}</div>'
+            f'<div class="dv-user-text"><strong>{display_name}</strong>'
+            '<small>Active Session</small></div>'
+            f'{_svg_icon("gear", 17, "#8F83B5")}</div>'
         )
 
 
@@ -897,7 +889,7 @@ def _render_kpi_cards(summary, stage: str):
         cards = [
             (_format_number(summary["records"]), "Clean sales records"),
             (_format_currency(summary["revenue"]), "Total value of those sales"),
-            (_format_number(summary["customers"]), "Different customers who bought"),
+            (_format_number(summary["customers"]), "Customers who bought"),
             (
                 _format_date_range(first, last),
                 f"{days:,} day{'s' if days != 1 else ''} of sales"
@@ -920,6 +912,70 @@ def _render_kpi_cards(summary, stage: str):
                 f'<small>{html.escape(note)}</small>'
                 '</div>'
             )
+
+
+# ==================================================
+# FEEDBACK
+# ==================================================
+
+def _save_feedback():
+    """Keep the feedback in this session, then clear the form."""
+
+    stars = st.session_state.get("dv_feedback_rating")
+
+    if stars is None:
+        st.session_state["dv_feedback_result"] = "no_rating"
+        return
+
+    st.session_state.setdefault("user_feedback", []).append(
+        {
+            "rating": stars + 1,  # st.feedback counts from 0
+            "comment": (
+                st.session_state.get("dv_feedback_comment") or ""
+            ).strip(),
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+        }
+    )
+
+    st.session_state["dv_feedback_rating"] = None
+    st.session_state["dv_feedback_comment"] = ""
+    st.session_state["dv_feedback_result"] = "saved"
+
+
+def _render_feedback():
+    with st.container(key="dv_card_feedback"):
+        with st.form("dv_feedback_form", border=False):
+            rating_col, comment_col = st.columns([1, 2], gap="large")
+
+            with rating_col:
+                _render(
+                    '<div class="dv-feedback"><h3>Share Your Feedback</h3>'
+                    '<p>Help us improve DataVision AI.</p></div>'
+                )
+                st.feedback("stars", key="dv_feedback_rating")
+
+            with comment_col:
+                st.text_area(
+                    "What did you like or what should we improve?",
+                    key="dv_feedback_comment",
+                    height=90,
+                    max_chars=500,
+                    placeholder="Write a short comment (optional)",
+                )
+                st.form_submit_button(
+                    "Submit Feedback",
+                    key="dv_feedback_submit",
+                    type="primary",
+                    width="stretch",
+                    on_click=_save_feedback,
+                )
+
+        result = st.session_state.pop("dv_feedback_result", None)
+
+        if result == "saved":
+            st.success("Thanks for your feedback!")
+        elif result == "no_rating":
+            st.warning("Please choose a star rating first.")
 
 
 # ==================================================
@@ -974,33 +1030,25 @@ def show_dashboard_page():
     # TOP BAR
     # --------------------------------------------------
 
-    brand_col, theme_col, logout_col = st.columns(
-        [5, 1.3, 1.1],
-        gap="small",
-        vertical_alignment="center",
-    )
+    with st.container(key="dv_top_bar"):
+        action_col, brand_col = st.columns(2, vertical_alignment="center")
 
     with brand_col:
-        _render(
-            '<div class="dv-brand" style="color:var(--ink)">'
-            f'{_datavision_logo(32)}'
-            'DataVision AI</div>'
-        )
+        render_brand()
 
-    with theme_col:
+    with action_col, st.container(horizontal=True, gap="small"):
         if st.button(
             "Light mode" if is_dark else "Dark mode",
             key="dashboard_theme_btn",
-            width="stretch",
+            width=140,
         ):
             st.session_state["dashboard_dark_mode"] = not is_dark
             st.rerun()
 
-    with logout_col:
         if st.button(
             "Sign Out",
             key="dashboard_top_logout",
-            width="stretch",
+            width=120,
         ):
             _handle_logout()
 
@@ -1016,18 +1064,15 @@ def show_dashboard_page():
         for height in (34, 52, 45, 70, 62, 100)
     )
 
-    _render(
-        '<div class="dv-hero">'
-        '<div><div class="dv-hero-top">'
-        '<span class="dv-hero-pill">Retail Analytics Workspace</span>'
-        f'<span class="dv-status {status_class}"><i></i>'
-        f'{html.escape(status_label)}</span></div>'
-        f'<h1>Welcome back, {display_name}</h1>'
-        '<p>Turn everyday sales records into clear decisions. Monitor revenue, '
-        'forecast demand, segment buyers, and review practical store insights.'
-        '</p></div>'
-        f'<div class="dv-bars" aria-hidden="true">{bars}</div>'
-        '</div>'
+    render_hero(
+        "Retail Analytics Workspace",
+        f"Welcome back, {clean_name}",
+        "See your sales, forecasts and customer trends at a glance, and open any tool below.",
+        badge_html=(
+            f'<span class="dv-status {status_class}"><i></i>'
+            f"{html.escape(status_label)}</span>"
+        ),
+        art_html=f'<div class="dv-bars" aria-hidden="true">{bars}</div>',
     )
 
     # --------------------------------------------------
@@ -1042,7 +1087,7 @@ def show_dashboard_page():
         else None
     )
 
-    _section_head(
+    render_section(
         "Your business at a glance",
         "These numbers are from your previous file. Clean the new one to update them."
         if stage == "outdated"
@@ -1054,7 +1099,7 @@ def show_dashboard_page():
     # MODULES
     # --------------------------------------------------
 
-    _section_head(
+    render_section(
         "Explore your workspace",
         "Choose where you want to go.",
     )
@@ -1065,6 +1110,12 @@ def show_dashboard_page():
         ):
             with col:
                 _render_module(*module)
+
+    # --------------------------------------------------
+    # FEEDBACK
+    # --------------------------------------------------
+
+    _render_feedback()
 
     # --------------------------------------------------
     # FOOTER

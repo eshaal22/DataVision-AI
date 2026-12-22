@@ -1,4 +1,3 @@
-import base64
 import html
 
 import numpy as np
@@ -7,9 +6,18 @@ import streamlit as st
 
 from backend.dates import parse_dates
 from frontend.components.data_cache import dataset_key, to_csv_bytes
+from frontend.components.dataset_session import (
+    get_cleaned_dataset,
+    render_dataset_strip,
+)
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
     MONEY,
-    apply_polish,
     build_chart,
     chart_colors,
     render_footer,
@@ -41,29 +49,29 @@ except Exception:
 def get_theme():
     if st.session_state.get("dashboard_dark_mode", False):
         return {
-            "bg": "#070510",
-            "frame": "#0F0A1F",
-            "card": "#150E2B",
-            "soft": "#1E153B",
-            "text": "#F7F4FF",
-            "muted": "#C4B9E3",
-            "border": "#32235C",
-            "purple": "#A78BFA",
-            "pink": "#FF69A8",
+            "bg": "#090612",
+            "frame": "#130D24",
+            "card": "#140E27",
+            "soft": "#1F153B",
+            "text": "#F6F3FF",
+            "muted": "#A99EC9",
+            "border": "#2E2252",
+            "purple": "#9D7BFF",
+            "pink": "#FF6BA6",
             "teal": "#2DD4BF",
             "grid": "#2A1D4F",
         }
 
     return {
-        "bg": "#F2EFFA",
-        "frame": "#F8F6FD",
+        "bg": "#F4F3F9",
+        "frame": "#FFFFFF",
         "card": "#FFFFFF",
-        "soft": "#EFEAFB",
-        "text": "#18122B",
-        "muted": "#5E5675",
-        "border": "#D8CEF0",
+        "soft": "#F2EEFC",
+        "text": "#18132B",
+        "muted": "#5E5775",
+        "border": "#E1DCF0",
         "purple": "#6A38D0",
-        "pink": "#E63E8A",
+        "pink": "#D63A7A",
         "teal": "#12A898",
         "grid": "#ECE6F7",
     }
@@ -78,36 +86,6 @@ def navigate(page):
     st.rerun()
 
 
-def _svg_img(svg_code: str, width: int, height: int) -> str:
-    b64 = base64.b64encode(svg_code.strip().encode("utf-8")).decode("utf-8")
-    return (
-        f'<img src="data:image/svg+xml;base64,{b64}" '
-        f'width="{width}" height="{height}" '
-        f'style="display:inline-block;vertical-align:middle;flex-shrink:0;" alt="" />'
-    )
-
-
-def _datavision_logo(size: int = 22) -> str:
-    svg = """
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-        <defs>
-            <linearGradient id="dvSfFooterLogo" x1="2" y1="2" x2="46" y2="46" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#4F46E5"/>
-                <stop offset="52%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#EC4899"/>
-            </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#dvSfFooterLogo)"/>
-        <rect x="11" y="26" width="5" height="11" rx="2.2" fill="#FFFFFF"/>
-        <rect x="20.5" y="21" width="5" height="16" rx="2.2" fill="#2DD4BF"/>
-        <rect x="30" y="16" width="5" height="21" rx="2.2" fill="#FBBF24"/>
-        <path d="M12.5 22L22.5 16.5L34.5 10.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="29.5,10 35,10.2 33.2,15.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    """
-    return _svg_img(svg, size, size)
-
-
 # =====================================================
 # PAGE DESIGN
 # =====================================================
@@ -117,79 +95,6 @@ def apply_design():
     st.html(f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-
-    .stApp {{
-        background: {t["bg"]};
-        color: {t["text"]};
-        font-family: 'Manrope', sans-serif;
-    }}
-
-    [data-testid="stMainBlockContainer"] {{
-        max-width: 1240px;
-        margin: 28px auto 46px;
-        padding: 36px;
-        background: {t["frame"]};
-        border: 1.5px solid {t["border"]};
-        border-top: 4px solid {t["purple"]};
-        border-radius: 24px;
-        box-shadow: 0 18px 45px rgba(30, 18, 59, 0.10);
-    }}
-
-    .sf-brand {{
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        background: {t["soft"]};
-        border: 1px solid {t["border"]};
-        border-radius: 13px;
-        padding: 8px 15px;
-        font-weight: 800;
-        color: {t["text"]};
-    }}
-
-    .sf-hero {{
-        background: linear-gradient(125deg, #1E123B, #441E7E, #6A38D0);
-        border: 1px solid {t["purple"]};
-        border-radius: 20px;
-        padding: 34px;
-        margin: 20px 0 28px;
-        color: white;
-    }}
-
-    .sf-hero small {{
-        color: #F7B2CE;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 1.8px;
-    }}
-
-    .sf-hero h1 {{
-        color: white !important;
-        font-size: 32px !important;
-        font-weight: 800 !important;
-        margin: 12px 0 !important;
-    }}
-
-    .sf-hero p {{
-        color: #EDE7FA !important;
-        font-size: 14px !important;
-        line-height: 1.8;
-    }}
-
-    .sf-heading {{
-        color: {t["text"]};
-        font-size: 20px;
-        font-weight: 800;
-        margin: 30px 0 5px;
-        padding-left: 12px;
-        border-left: 4px solid {t["purple"]};
-    }}
-
-    .sf-subheading {{
-        color: {t["muted"]};
-        font-size: 13px;
-        margin: 8px 0 18px 16px;
-    }}
 
     .sf-card {{
         background: {t["card"]};
@@ -243,7 +148,7 @@ def apply_design():
         border-left: 4px solid {t["purple"]};
         border-radius: 14px;
         padding: 17px 20px;
-        margin: 18px 0;
+        margin: 0;
         color: {t["text"]};
         font-size: 13px;
         line-height: 1.8;
@@ -253,22 +158,6 @@ def apply_design():
         color: {t["purple"]};
         font-size: 11px;
         letter-spacing: 0.6px;
-    }}
-
-    .stApp [data-testid="stButton"] button,
-    .stApp [data-testid="stDownloadButton"] button {{
-        background: {t["soft"]};
-        color: {t["text"]};
-        border: 1px solid {t["border"]};
-        border-radius: 11px;
-        min-height: 42px;
-        font-weight: 700;
-    }}
-
-    .stApp [data-testid="stButton"] button:hover,
-    .stApp [data-testid="stDownloadButton"] button:hover {{
-        border-color: {t["purple"]};
-        color: {t["purple"]};
     }}
 
     [data-testid="stPlotlyChart"],
@@ -286,13 +175,6 @@ def apply_design():
 # =====================================================
 # PAGE PARTS
 # =====================================================
-
-def heading(title, subtitle):
-    st.html(f"""
-    <div class="sf-heading">{safe(title)}</div>
-    <div class="sf-subheading">{safe(subtitle)}</div>
-    """)
-
 
 def note_box(title, message):
     st.html(f"""
@@ -542,7 +424,7 @@ def _cached_forecast(key, days, _model, _daily_sales, _columns):
 def show_model_comparison(result):
     t = get_theme()
 
-    heading(
+    render_section(
         "How Close Were Our Past Estimates?",
         "We tested our forecasting methods on your past sales to see which one came closest to real results.",
     )
@@ -633,7 +515,7 @@ def show_model_comparison(result):
                 value_name="Sales",
             )
 
-            heading(
+            render_section(
                 "Real Sales vs. Estimated Sales",
                 "See how closely our estimates tracked your actual sales during testing.",
             )
@@ -731,53 +613,21 @@ def create_forecast(model, daily_sales, days, columns):
 def show_sales_forecasting_page():
 
     apply_design()
-    apply_polish()
+    apply_shell()
     t = get_theme()
 
-    # Top navigation
-    nav, brand = st.columns([2, 3])
-
-    with nav:
-        if st.button("← Back to Dashboard"):
-            navigate("Dashboard")
-
-    with brand:
-        st.html(f"""
-        <div style="display:flex;justify-content:flex-end;">
-            <div class="sf-brand">
-                {_datavision_logo(24)}
-                DataVision AI
-            </div>
-        </div>
-        """)
-
-    # 1. Page introduction
-    st.html("""
-    <div class="sf-hero">
-        <small>DATAVISION AI / BUSINESS PLANNING</small>
-        <h1>Sales Forecasting</h1>
-        <p>
-            See how much your business might sell in the coming days.
-            Use these estimates to plan your stock, sales and business goals.
-        </p>
-        <div style="
-            display:inline-block;
-            background:rgba(255,255,255,0.13);
-            border:1px solid rgba(255,255,255,0.25);
-            border-radius:30px;
-            padding:8px 15px;
-            font-size:11px;
-            font-weight:800;
-        ">
-            ✦ SALES FORECASTING WORKSPACE
-        </div>
-    </div>
-    """)
-
-    show_explainer()
+    render_top_bar("sf_back_dashboard")
+    render_hero(
+        "Business Planning",
+        "Sales Forecasting",
+        "Estimate how much you might sell in the coming days to plan stock and goals.",
+    )
 
     # Get cleaned sales data
-    source_df = st.session_state.get("cleaned_sales_dataset")
+    source_df = get_cleaned_dataset()
+    render_dataset_strip(source_df)
+
+    show_explainer()
 
     if source_df is None:
         st.warning("Your cleaned sales data is not available.")
@@ -820,18 +670,19 @@ def show_sales_forecasting_page():
     )
 
     # 2. Choose time period
-    heading(
+    render_section(
         "Choose Your Time Period",
         "Choose how many future days you want to see.",
     )
 
-    days = st.selectbox(
-        "Forecast period",
-        [7, 30, 90],
-        index=1,
-        format_func=lambda value: f"Next {value} days",
-        key="sf_forecast_days",
-    )
+    with st.container(key="dvx_filters_forecast"):
+        days = st.selectbox(
+            "Forecast period",
+            [7, 30, 90],
+            index=1,
+            format_func=lambda value: f"Next {value} days",
+            key="sf_forecast_days",
+        )
 
     # Prepare information and create estimates
     try:
@@ -871,7 +722,7 @@ def show_sales_forecasting_page():
     else:
         change = 0
 
-    heading(
+    render_section(
         "Your Sales Summary",
         "See your expected sales in these three boxes.",
     )
@@ -940,7 +791,7 @@ def show_sales_forecasting_page():
     )
 
     # 6. Future sales graph
-    heading(
+    render_section(
         "Your Upcoming Sales",
         "See how much you may sell each day.",
     )
@@ -963,7 +814,7 @@ def show_sales_forecasting_page():
     )
 
     # 7. Daily sales table
-    heading(
+    render_section(
         "Daily Sales Estimates",
         "See the expected sales for every day.",
     )

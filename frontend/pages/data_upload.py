@@ -13,8 +13,18 @@ from backend.authentication import restore_user_dataset
 from backend.performance import timed_operation
 from database.supabase_client import get_supabase
 from frontend.components.data_cache import dataset_key
+from frontend.components.dataset_session import (
+    clear_dataset,
+    is_current_upload,
+    set_uploaded_dataset,
+)
+from frontend.components.shell import (
+    apply_shell,
+    render_hero,
+    render_section,
+    render_top_bar,
+)
 from frontend.components.ui import (
-    apply_polish,
     number_columns,
     render_footer,
 )
@@ -55,144 +65,15 @@ CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 
-html, body, .stApp, [data-testid="stAppViewContainer"] {
-  background-color: var(--bg) !important;
-  background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, var(--glow), transparent 72%),
-    radial-gradient(var(--dot) 1.2px, transparent 1.2px) !important;
-  background-size: 100% 100%, 24px 24px !important;
-  color: var(--ink) !important;
-}
-
 .stApp,
 .stApp :is(h1, h2, h3, p, label, small, button, input, strong, b),
 .stApp div[class^="up-"] {
   font-family: 'Manrope', sans-serif !important;
 }
 
-header[data-testid="stHeader"] {
-  background: transparent !important;
-  height: 0 !important;
-  visibility: hidden;
-}
-
-[data-testid="stToolbar"],
-[data-testid="stStatusWidget"],
-#MainMenu,
-footer {
-  visibility: hidden !important;
-}
-
-[data-testid="stDecoration"],
-[data-testid="stElementContainer"]:has(style) {
-  display: none !important;
-}
-
-[data-testid="stMain"] {
-  background: transparent !important;
-}
-
 section[data-testid="stSidebar"],
 section[data-testid="stSidebar"] > div {
   background: var(--side) !important;
-}
-
-[data-testid="stMainBlockContainer"] {
-  max-width: 1120px !important;
-  margin: 1.5rem auto !important;
-  padding: 2rem 2.25rem 2.5rem !important;
-  background: var(--frame) !important;
-  border: 1.5px solid var(--frame_line) !important;
-  border-top: 4px solid var(--accent) !important;
-  border-radius: 22px !important;
-  box-shadow: var(--shadow) !important;
-}
-
-[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] {
-  gap: 1.1rem;
-}
-
-[data-testid="stMarkdownContainer"] {
-  margin-bottom: 0 !important;
-}
-
-.up-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 800;
-  font-size: 16px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  padding: 6px 14px 6px 8px;
-  box-shadow: var(--card_shadow);
-}
-
-.up-hero {
-  background: var(--hero_grad);
-  border: 1.5px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 20px;
-  padding: 32px 36px;
-  box-shadow: 0 14px 30px rgba(15, 7, 36, .24);
-}
-
-.up-hero-pill {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .07em;
-  text-transform: uppercase;
-  color: var(--pill_fg);
-  background: var(--pill_bg);
-  padding: 4px 10px;
-  border-radius: 999px;
-  margin-bottom: 10px;
-}
-
-.stApp .up-hero h1 {
-  color: #FFF !important;
-  font-size: clamp(24px, 3vw, 32px);
-  font-weight: 800;
-  letter-spacing: -.02em;
-  margin: 0 0 8px;
-  padding: 0;
-  line-height: 1.15;
-}
-
-.stApp .up-hero p {
-  color: var(--hero_sub);
-  margin: 0;
-  line-height: 1.65;
-  max-width: 66ch;
-  font-size: 14.5px;
-}
-
-.up-head {
-  margin-top: 10px;
-  padding: 15px 20px;
-  border-left: 5px solid var(--accent);
-  background: linear-gradient(90deg, var(--soft), var(--surface) 65%);
-  border-top: 1.5px solid var(--line);
-  border-right: 1.5px solid var(--line);
-  border-bottom: 1.5px solid var(--line);
-  border-radius: 15px;
-  box-shadow: var(--card_shadow);
-}
-
-.stApp .up-head h2 {
-  color: var(--ink) !important;
-  font-size: 19px;
-  font-weight: 800;
-  margin: 0;
-  padding: 0;
-}
-
-.stApp .up-head p {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 3px 0 0;
 }
 
 .up-metric {
@@ -356,80 +237,6 @@ button[data-testid="stBaseButton-secondary"]:hover {
   color: var(--ink);
 }
 
-/* Alerts */
-
-[data-testid="stAlert"] > div,
-[data-testid="stAlertContainer"] {
-  background: transparent !important;
-}
-
-[data-testid="stAlert"] {
-  background: linear-gradient(90deg, var(--soft), var(--surface)) !important;
-  border: 1.5px solid var(--line);
-  border-left: 5px solid var(--accent);
-  border-radius: 15px;
-  box-shadow: var(--card_shadow);
-  overflow: hidden;
-}
-
-[data-testid="stAlert"] :is(p, code, svg, [data-testid="stIconMaterial"]) {
-  color: var(--ink) !important;
-}
-
-[data-testid="stAlert"] code {
-  background: var(--surface) !important;
-}
-
-[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) {
-  border-left-color: #1F9D68;
-}
-
-[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) {
-  border-left-color: #D98A0B;
-}
-
-[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) {
-  border-left-color: #D6336C;
-}
-
-/* Buttons */
-
-.stApp .stButton button {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  min-height: 44px;
-  font-weight: 800;
-  box-shadow: var(--card_shadow);
-  transition: background .18s, transform .18s, border-color .18s, box-shadow .18s;
-}
-
-.stApp .stButton button:hover {
-  background: var(--button_hover);
-  color: var(--ink);
-  border-color: var(--accent);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-.stApp .stButton button:focus-visible,
-.stApp [data-testid="stFileUploaderDropzone"] button:focus-visible {
-  outline: 3px solid var(--accent) !important;
-  outline-offset: 3px;
-}
-
-.stApp .stButton button[data-testid="stBaseButton-primary"] {
-  background: linear-gradient(95deg, #6A38D0, #D63A7A);
-  border-color: transparent;
-  color: #FFF;
-}
-
-.stApp .stButton button[data-testid="stBaseButton-primary"]:hover {
-  background: linear-gradient(95deg, #5A2BC0, #C22F6C);
-  color: #FFF;
-}
-
 [data-testid="stDataFrame"] {
   background: var(--surface);
   border: 1.5px solid var(--line);
@@ -443,21 +250,6 @@ hr {
   border-color: var(--line) !important;
 }
 
-@media (max-width: 700px) {
-  [data-testid="stMainBlockContainer"] {
-    padding: 1rem !important;
-    margin: .5rem auto !important;
-    border-radius: 16px !important;
-  }
-
-  .up-hero {
-    padding: 22px;
-  }
-
-  .stApp .up-hero h1 {
-    font-size: 23px;
-  }
-}
 </style>
 """
 
@@ -548,16 +340,7 @@ def _inject_upload_css():
     )
 
     _render(f"<style>:root{{{tokens}}}</style>{CSS}")
-    apply_polish()
-
-
-def _section(title, subtitle):
-    _render(
-        f'<div class="up-head">'
-        f'<h2>{html.escape(str(title))}</h2>'
-        f'<p>{html.escape(str(subtitle))}</p>'
-        f'</div>'
-    )
+    apply_shell()
 
 
 def _metric(label, value):
@@ -878,15 +661,7 @@ def _business_preview(df):
 
 def _remove_dataset():
 
-    st.session_state["uploaded_dataset"] = None
-    st.session_state["dataset_filename"] = None
-    st.session_state["dataset_size"] = None
-
-    st.session_state["dataset_storage_path"] = None
-    st.session_state["dataset_storage_signature"] = None
-    st.session_state["dataset_upload_signature"] = None
-
-    st.session_state["dataset_restore_checked_for"] = None
+    clear_dataset()
 
     st.session_state["uploader_version"] = (
         st.session_state.get("uploader_version", 0) + 1
@@ -922,37 +697,14 @@ def _show_upload_content():
 
     _inject_upload_css()
 
-    back_col, brand_col = st.columns([1.8, 3.7], vertical_alignment="center")
-
-    with back_col:
-
-        if st.button(
-            "← Back to Dashboard",
-            key="upload_back_dashboard",
-            width="stretch"
-        ):
-            _navigate("Dashboard")
-
-    with brand_col:
-        _render(
-            '<div style="display:flex;justify-content:flex-end;">'
-            '<div class="up-brand">'
-            f'{_datavision_logo(28)}'
-            '<span>DataVision AI</span>'
-            '</div></div>'
-        )
-
-    _render(
-        '<div class="up-hero">'
-        '<span class="up-hero-pill">Dataset Ingestion</span>'
-        '<h1>Upload Your Business Data</h1>'
-        '<p>Bring your sales information into DataVision AI. '
-        'Discover your business performance, understand your customers, '
-        'and make smarter decisions with AI-powered insights.</p>'
-        '</div>'
+    render_top_bar("upload_back_dashboard")
+    render_hero(
+        "Dataset Ingestion",
+        "Upload Your Business Data",
+        "Add your sales file to see performance, understand customers and plan ahead.",
     )
 
-    _section(
+    render_section(
         "Add Your Sales Data",
         "Upload your business sales file to get started."
     )
@@ -975,7 +727,12 @@ def _show_upload_content():
     # PROCESS AND SAVE UPLOADED FILE
     # --------------------------------------------------
 
-    if uploaded_file is not None:
+    # Reruns reuse the dataset already in the session.
+    if uploaded_file is not None and is_current_upload(uploaded_file):
+
+        st.success("Your dataset has been saved securely!")
+
+    elif uploaded_file is not None:
 
         try:
 
@@ -1044,16 +801,7 @@ def _show_upload_content():
                         "dataset_storage_signature"
                     ] = signature
 
-                st.session_state["uploaded_dataset"] = df
-                st.session_state["dataset_filename"] = (
-                    uploaded_file.name
-                )
-                st.session_state["dataset_size"] = (
-                    uploaded_file.size
-                )
-                st.session_state["dataset_upload_signature"] = (
-                    signature
-                )
+                set_uploaded_dataset(df, uploaded_file, signature)
 
             st.success(
                 "Your dataset has been saved securely!"
@@ -1083,7 +831,7 @@ def _show_upload_content():
 
     if df is None:
 
-        _section(
+        render_section(
             "Your Business Data Will Appear Here",
             "Upload a file to see your business overview."
         )
@@ -1109,7 +857,7 @@ def _show_upload_content():
         or "Business dataset"
     )
 
-    _section(
+    render_section(
         "Your Business at a Glance",
         f"{filename} • {len(df):,} sales records loaded"
     )
@@ -1158,7 +906,7 @@ def _show_upload_content():
             with column:
                 _metric(label, value)
 
-    _section(
+    render_section(
         "Your Sales Data Preview",
         "A sample of your uploaded business records. "
         "Your complete dataset remains available for analysis."
