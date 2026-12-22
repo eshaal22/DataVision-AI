@@ -1,6 +1,10 @@
 import base64
 import streamlit as st
-from backend.authentication import init_auth_state, login_user
+from backend.authentication import (
+    init_auth_state,
+    login_user,
+    request_password_reset,
+)
 
 
 def _svg_img(svg_code: str, width: int, height: int) -> str:
@@ -134,6 +138,7 @@ footer {
 [data-testid="stMainBlockContainer"],
 .block-container {
     max-width: 1040px !important;
+    flex: none !important; /* grow with the content instead of cutting it off */
     width: calc(100% - 32px) !important;
     margin: 28px auto !important;
     padding: 0 !important;
@@ -404,6 +409,77 @@ button[data-testid="stBaseButton-secondary"]:hover {
     transform: translateY(-1px);
 }
 
+/* Forgot password */
+.st-key-dv_forgot [data-testid="stExpander"],
+.st-key-dv_forgot [data-testid="stExpander"] details {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.st-key-dv_forgot summary {
+    width: fit-content !important;
+    border: none !important;
+    padding: 6px 2px !important;
+    background: transparent !important;
+}
+
+.st-key-dv_forgot summary p {
+    color: #713BDB !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+}
+
+.st-key-dv_forgot summary:hover p {
+    text-decoration: underline;
+}
+
+.st-key-dv_forgot summary svg,
+.st-key-dv_forgot summary [data-testid="stIconMaterial"] {
+    color: #713BDB !important;
+}
+
+.st-key-dv_forgot [data-testid="stExpanderDetails"] {
+    border: none !important;
+    padding: 4px 0 8px !important;
+}
+
+.st-key-dv_forgot div[data-testid="stForm"] {
+    border-top-width: 1px !important;
+    border-top-color: #E3DAF8 !important;
+    box-shadow: none !important;
+}
+
+.st-key-dv_forgot .dv-helper-note {
+    color: #716A86 !important;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    margin: 0 0 4px;
+}
+
+.st-key-dv_forgot div.stFormSubmitButton > button {
+    margin-top: 6px;
+    background: #F5F0FF !important;
+    border: 1.5px solid #B794F4 !important;
+    box-shadow: none !important;
+}
+
+.st-key-dv_forgot div.stFormSubmitButton > button p {
+    color: #4C1D95 !important;
+    -webkit-text-fill-color: #4C1D95 !important;
+    font-weight: 800 !important;
+}
+
+.st-key-dv_forgot div.stFormSubmitButton > button:hover {
+    background: #EBE2FF !important;
+    border-color: #713BDB !important;
+}
+
+.st-key-dv_forgot [data-testid="stAlert"] p {
+    color: #17152F !important;
+    font-size: 0.86rem;
+}
+
 /* Right showcase */
 .dv-hero-eyebrow {
     display: inline-flex;
@@ -618,6 +694,35 @@ def _render_right_showcase() -> None:
     st.html(right_html)
 
 
+def _render_forgot_password() -> None:
+    with st.container(key="dv_forgot"), st.expander("Forgot password?"):
+        with st.form("forgot_password_form"):
+            st.html(
+                '<div class="dv-helper-note">Enter your account email and '
+                "we will send you a link to reset your password.</div>"
+            )
+
+            email = st.text_input(
+                "Account email",
+                placeholder="you@company.com",
+                key="forgot_password_email",
+            )
+
+            submitted = st.form_submit_button(
+                "Send Reset Link",
+                width="stretch",
+            )
+
+        if submitted:
+            with st.spinner("Sending reset link..."):
+                result = request_password_reset(email)
+
+            if result["success"]:
+                st.success(result["message"])
+            else:
+                st.error(result["message"])
+
+
 def show_login_page() -> None:
     init_auth_state()
     _inject_login_css()
@@ -692,6 +797,8 @@ def show_login_page() -> None:
                     st.rerun()
                 else:
                     st.error(result.get("message", "Login failed."))
+
+        _render_forgot_password()
 
         st.html(
             """

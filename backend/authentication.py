@@ -1,6 +1,7 @@
 
 import gzip
 import io
+import logging
 import re
 import time
 
@@ -781,6 +782,60 @@ def login_user(email, password):
                 "success": False,
                 "message": str(error),
             }
+
+
+# ==================================================
+# PASSWORD RESET
+# ==================================================
+
+def request_password_reset(email):
+    """Ask Supabase to email a password reset link."""
+
+    email = (email or "").strip()
+
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return {
+            "success": False,
+            "message": "Please enter a valid email address.",
+        }
+
+    try:
+        from database.supabase_client import get_supabase
+
+        get_supabase().auth.reset_password_for_email(email)
+
+    except Exception as error:
+        code = getattr(error, "code", None) or ""
+
+        if "rate_limit" in code or getattr(error, "status", None) == 429:
+            message = (
+                "Too many reset requests. "
+                "Please wait a few minutes and try again."
+            )
+        elif code in ("email_address_invalid", "validation_failed"):
+            message = "Please enter a valid email address."
+        else:
+            logging.getLogger(__name__).exception(
+                "Could not send the password reset email"
+            )
+            message = (
+                "The reset email could not be sent. Please try again later."
+            )
+
+        return {
+            "success": False,
+            "message": message,
+        }
+
+    # The same message for every address, so it does not reveal who has
+    # an account.
+    return {
+        "success": True,
+        "message": (
+            "If an account exists for this email, a reset link is on its way. "
+            "Check your spam folder too."
+        ),
+    }
 
 
 # ==================================================
