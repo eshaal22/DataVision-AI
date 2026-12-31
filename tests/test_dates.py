@@ -49,7 +49,7 @@ def test_parse_dates(values, expected):
 def test_keeps_datetimes_index_and_name():
     source = pd.Series(
         pd.to_datetime(["2026-07-05", "2026-01-17"]), index=[7, 7], name="Date"
-    )
+    ).astype("datetime64[ns]")  # pandas 3 defaults to another precision
     pd.testing.assert_series_equal(parse_dates(source), source)
 
     text = parse_dates(source.dt.strftime("%Y-%m-%d"))
