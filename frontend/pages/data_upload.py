@@ -11,6 +11,7 @@ import streamlit as st
 from backend.dates import parse_dates
 from backend.authentication import restore_user_dataset
 from backend.performance import timed_operation
+from database.connection_errors import connection_message
 from database.supabase_client import get_supabase
 from frontend.components.data_cache import dataset_key
 from frontend.components.dataset_session import (
@@ -505,7 +506,7 @@ def _restore_saved_dataset():
             )
 
             st.error(
-                f"We couldn't restore your saved dataset: {exc}"
+                f"We couldn't restore your saved dataset: {connection_message(exc) or exc}"
             )
 
 
@@ -819,7 +820,7 @@ def _show_upload_content():
         except Exception as exc:
 
             st.error(
-                f"We could not save your dataset: {exc}"
+                f"We could not save your dataset: {connection_message(exc) or exc}"
             )
             return
 

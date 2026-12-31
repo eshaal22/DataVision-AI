@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import streamlit as st
 
 from backend.performance import timed_operation
+from database.connection_errors import connection_message
 
 
 BUCKET_NAME = "user-datasets"
@@ -261,7 +262,7 @@ def save_cleaned_dataset(user_id, dataframe):
     except Exception as error:
         st.session_state[
             "cleaned_dataset_storage_message"
-        ] = f"Could not save cleaned dataset: {error}"
+        ] = f"Could not save cleaned dataset: {connection_message(error) or error}"
 
         return False
 
@@ -327,7 +328,7 @@ def restore_user_cleaned_dataset(user_id):
 
         st.session_state[
             "cleaned_dataset_restore_message"
-        ] = f"Could not restore cleaned dataset: {error}"
+        ] = f"Could not restore cleaned dataset: {connection_message(error) or error}"
 
         return False
 
@@ -487,7 +488,7 @@ def _restore_user_dataset_once(user_id):
 
     except Exception as error:
         st.session_state["dataset_restore_message"] = (
-            f"Dataset restoration failed: {error}"
+            f"Dataset restoration failed: {connection_message(error) or error}"
         )
 
     # Attempt cleaned dataset restoration exactly once.
@@ -547,7 +548,7 @@ def restore_user_dataset(user_id, force=False):
 
         except Exception as error:
             st.session_state["dataset_restore_message"] = (
-                f"Dataset restoration failed: {error}"
+                f"Dataset restoration failed: {connection_message(error) or error}"
             )
             return False
 
@@ -651,11 +652,11 @@ def register_user(
 
     from database.supabase_client import get_supabase
 
-    supabase = get_supabase()
-
     app_url = get_app_url()
 
     try:
+        supabase = get_supabase()
+
         response = supabase.auth.sign_up(
             {
                 "email": email,
@@ -703,7 +704,7 @@ def register_user(
                 except Exception as profile_error:
                     st.session_state["profile_sync_warning"] = (
                         "Your account was created, but the business profile "
-                        f"could not be saved yet: {profile_error}"
+                        f"could not be saved yet: {connection_message(profile_error) or profile_error}"
                     )
 
             return {
@@ -723,7 +724,7 @@ def register_user(
     except Exception as error:
         return {
             "success": False,
-            "message": str(error),
+            "message": connection_message(error) or str(error),
         }
 
 
@@ -740,9 +741,9 @@ def login_user(email, password):
 
         from database.supabase_client import get_supabase
 
-        supabase = get_supabase()
-
         try:
+            supabase = get_supabase()
+
             with timed_operation("supabase_sign_in"):
 
                 response = supabase.auth.sign_in_with_password(
@@ -779,7 +780,7 @@ def login_user(email, password):
                 # A profile-sync issue should not invalidate valid credentials.
                 st.session_state["profile_sync_warning"] = (
                     f"Your account is signed in, but your business profile "
-                    f"could not be synchronized: {profile_error}"
+                    f"could not be synchronized: {connection_message(profile_error) or profile_error}"
                 )
                 st.session_state["user_profile"] = _profile_from_auth_metadata(
                     user, email_fallback=user.email or email
@@ -807,7 +808,7 @@ def login_user(email, password):
             except Exception as restore_error:
                 st.session_state[
                     "dataset_restore_message"
-                ] = f"Dataset restoration failed: {restore_error}"
+                ] = f"Dataset restoration failed: {connection_message(restore_error) or restore_error}"
 
                 # Prevent repeated automatic attempts on reruns.
                 st.session_state["dataset_restore_checked"] = True
@@ -822,7 +823,7 @@ def login_user(email, password):
         except Exception as error:
             return {
                 "success": False,
-                "message": str(error),
+                "message": connection_message(error) or str(error),
             }
 
 
@@ -861,6 +862,8 @@ def request_password_reset(email):
             )
         elif code in ("email_address_invalid", "validation_failed"):
             message = "Please enter a valid email address."
+        elif connection_message(error):
+            message = connection_message(error)
         else:
             logging.getLogger(__name__).exception(
                 "Could not send the password reset email"
@@ -907,7 +910,7 @@ def complete_password_reset(token_hash, new_password):
 
             shared = get_supabase()
             client = create_client(
-                shared.supabase_url,
+                str(shared.supabase_url),
                 shared.supabase_key,
                 ClientOptions(auto_refresh_token=False),
             )
@@ -935,6 +938,8 @@ def complete_password_reset(token_hash, new_password):
                 "This password is too weak. "
                 "Please choose a longer or less common one."
             )
+        elif connection_message(error):
+            message = connection_message(error)
         else:
             logging.getLogger(__name__).exception(
                 "Could not complete the password reset"
@@ -977,9 +982,9 @@ def logout_user():
 
     from database.supabase_client import get_supabase
 
-    supabase = get_supabase()
-
     try:
+        supabase = get_supabase()
+
         supabase.auth.sign_out()
 
         # Clear authentication information.
@@ -1022,5 +1027,5 @@ def logout_user():
     except Exception as error:
         return {
             "success": False,
-            "message": str(error),
+            "message": connection_message(error) or str(error),
         }
