@@ -6,3 +6,7 @@ plotly
 openpyxl
 supabase
 python-dotenv
+reportlab
+python-calamine
+xlrd
+pyxlsb

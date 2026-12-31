@@ -70,7 +70,7 @@ DataVision AI is a web app that turns raw retail sales files into clean data, in
 | Data processing | pandas, NumPy | Reading, cleaning and summarising data |
 | Machine learning | scikit-learn | Random Forest, Gradient Boosting, K-Means and `StandardScaler` |
 | Charts | Plotly | Interactive charts |
-| Excel files | openpyxl, python-calamine, xlrd | Reading Excel files |
+| Excel files | openpyxl, python-calamine, xlrd, pyxlsb | Reading Excel files |
 | PDF reports | ReportLab | Building the executive PDF |
 | Accounts | Supabase Auth | Sign-up, sign-in and password reset |
 | Database | Supabase PostgreSQL | User profiles and feedback |
@@ -82,67 +82,70 @@ DataVision AI is a web app that turns raw retail sales files into clean data, in
 
 The app is a single Streamlit program. Pages call Python functions directly, and those functions talk to Supabase over HTTPS.
 
-```text
-                          +------------------------------------------+
-                          |                   USER                   |
-                          +------------------------------------------+
-                          | Web browser on a computer or phone       |
-                          +------------------------------------------+
-                                                |
-                                                |  HTTPS + WebSocket
-                                                v
-+----------------------------------------------------------------------------------------------+
-|          STREAMLIT FRONTEND   (app.py -> main() routes by st.session_state["page"])          |
-+----------------------------------------------------------------------------------------------+
-|                                                                                              |
-| +----------------------+  +----------------------------------------+  +--------------------+ |
-| |     PUBLIC PAGES     |  |   WORKSPACE PAGES  (login required)    |  |     COMPONENTS     | |
-| +----------------------+  +----------------------------------------+  +--------------------+ |
-| | login.py             |  | dashboard.py        data_upload.py     |  | shell.py           | |
-| | register.py          |  | data_cleaning.py    sales_analytics.py |  | ui.py              | |
-| |                      |  | sales_forecasting.py                   |  | data_cache.py      | |
-| |                      |  | customer_segmentation.py               |  | dataset_session.py | |
-| |                      |  | business_insights.py                   |  |                    | |
-| +----------------------+  +----------------------------------------+  +--------------------+ |
-|                                                                                              |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  Direct Python function calls
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                     BACKEND AND ML LAYER                                     |
-+----------------------------------------------------------------------------------------------+
-|                                                                                              |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-| |    ACCOUNTS AND FILES    |  |      DATABASE ACCESS      |  |       MACHINE LEARNING      | |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-| | backend/                 |  | database/                 |  | backend/forecasting.py      | |
-| |   authentication.py      |  |   supabase_client.py      |  | models/                     | |
-| |   dates.py               |  |   feedback_queries.py     |  |   model_training.py         | |
-| |   performance.py         |  |   connection_errors.py    |  |   random_forest.py          | |
-| |                          |  |                           |  |   gradient_boosting.py      | |
-| |                          |  |                           |  |   customer_clustering.py    | |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-|                                                                                              |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  HTTPS through get_supabase()
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                        SUPABASE CLOUD                                        |
-+----------------------------------------------------------------------------------------------+
-|                                                                                              |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-| |           AUTH           |  |         POSTGRESQL        |  |           STORAGE           | |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-| | auth.users               |  | public.profiles           |  | Bucket: user-datasets       | |
-| | Sign-up, sign-in,        |  | public.feedback           |  | {user_id}/original/...      | |
-| | email links,             |  |                           |  | {user_id}/cleaned/...       | |
-| | password reset           |  |                           |  |                             | |
-| +--------------------------+  +---------------------------+  +-----------------------------+ |
-|                                                                                              |
-+----------------------------------------------------------------------------------------------+
+```mermaid
+%%{init: {"flowchart": {"subGraphTitleMargin": {"top": 6, "bottom": 18}}}}%%
+flowchart TB
+    USER(["User<br/>Web browser"])
+
+    subgraph FE["STREAMLIT FRONTEND"]
+        APP["app.py<br/>main() chooses the page"]
+        LOGIN["login.py<br/>register.py"]
+        DASH["dashboard.py"]
+        UPLOAD["data_upload.py"]
+        CLEANPAGE["data_cleaning.py"]
+        FORECASTPAGE["sales_forecasting.py"]
+        SEGPAGE["customer_segmentation.py"]
+        REPORTS["sales_analytics.py<br/>business_insights.py"]
+    end
+
+    subgraph BE["BACKEND AND ML LAYER"]
+        AUTH["authentication.py<br/>Accounts, sessions,<br/>saved datasets"]
+        FEEDBACK["feedback_queries.py<br/>insert_feedback()"]
+        CLEAN["Data cleaning<br/>_prepare_cleaning()"]
+        FEATURES["forecasting.py<br/>Daily sales and features"]
+        TRAIN["model_training.py<br/>Trains and compares"]
+        RF["Random Forest"]
+        GB["Gradient Boosting"]
+        KM["customer_clustering.py<br/>RFM and K-Means"]
+        CLIENT["supabase_client.py<br/>get_supabase()"]
+    end
+
+    subgraph SB["SUPABASE CLOUD"]
+        SAUTH["Supabase Auth<br/>auth.users"]
+        DB[("PostgreSQL<br/>profiles, feedback")]
+        STORE[("Storage bucket<br/>user-datasets")]
+    end
+
+    USER <-->|"HTTPS"| APP
+    APP -->|"public"| LOGIN
+    APP -->|"login required"| DASH
+    DASH --> UPLOAD & CLEANPAGE & FORECASTPAGE & SEGPAGE & REPORTS
+
+    LOGIN --> AUTH
+    DASH -->|"log out"| AUTH
+    DASH --> FEEDBACK
+    UPLOAD -->|"original file"| CLIENT
+    CLEANPAGE --> CLEAN
+    CLEAN -->|"clean rows"| AUTH
+    FORECASTPAGE --> FEATURES --> TRAIN
+    TRAIN --> RF & GB
+    SEGPAGE --> KM
+
+    AUTH --> CLIENT
+    FEEDBACK --> CLIENT
+    CLIENT --> SAUTH & DB & STORE
+
+    classDef user fill:#FFE8C7,stroke:#D97706,color:#17152F
+    classDef front fill:#E9DFFF,stroke:#713BDB,color:#17152F
+    classDef back fill:#FFE0EC,stroke:#F04491,color:#17152F
+    classDef cloud fill:#D5F5F0,stroke:#18B8A6,color:#17152F
+    class USER user
+    class APP,LOGIN,DASH,UPLOAD,CLEANPAGE,FORECASTPAGE,SEGPAGE,REPORTS front
+    class AUTH,FEEDBACK,CLEAN,FEATURES,TRAIN,RF,GB,KM,CLIENT back
+    class SAUTH,DB,STORE cloud
 ```
+
+`_prepare_cleaning()` is backend logic, but its code is in `frontend/pages/data_cleaning.py`.
 
 **How a request moves through the system**
 
@@ -152,215 +155,119 @@ The app is a single Streamlit program. Pages call Python functions directly, and
 4. Functions that need saved data reach Supabase through `get_supabase()`.
 5. The page shows the result as cards, charts, tables or downloads.
 
+### Key modules and responsibilities
+
+| Module | Responsibility | Main functions |
+|---|---|---|
+| `app.py` | Starts the app, checks the login and opens the right page | `main()`, `_require_login()` |
+| `backend/authentication.py` | Accounts, sessions, profiles and saved datasets | `register_user()`, `login_user()`, `logout_user()` |
+| `backend/forecasting.py` | Daily sales totals and forecasting features | `prepare_daily_sales()`, `create_forecasting_features()` |
+| `backend/dates.py` | Reads dates the same way on every page | `parse_dates()` |
+| `database/supabase_client.py` | Checks the settings and connects to Supabase | `get_supabase()` |
+| `database/connection_errors.py` | Plain messages for connection problems | `connection_message()` |
+| `database/feedback_queries.py` | Saves user feedback | `insert_feedback()` |
+| `models/random_forest.py` | Random Forest settings | `create_random_forest()` |
+| `models/gradient_boosting.py` | Gradient Boosting settings | `create_gradient_boosting()` |
+| `models/model_training.py` | Trains, compares and selects the forecasting model | `train_and_evaluate_models()` |
+| `models/customer_clustering.py` | RFM scores and K-Means groups | `add_rfm_scores()`, `cluster_customers()` |
+| `frontend/pages/` | One file per page | `show_dashboard_page()` and others |
+| `frontend/components/` | Shared layout, charts, caching and dataset handling | `apply_shell()`, `build_chart()`, `get_cleaned_dataset()` |
+
 ## 5. Authentication and API Flow
 
-### 5.1 Page routing and login check
+### 5.1 Complete sequence
 
-```text
-                       +------------------------------------------------+
-                       |                app.py -> main()                |
-                       +------------------------------------------------+
-                       | 1. load_dotenv() reads .env                    |
-                       | 2. _configure_app() -> init_auth_state()       |
-                       | 3. _apply_theme_tokens()                       |
-                       | 4. Read st.session_state["page"]               |
-                       +------------------------------------------------+
-                                                |
-                       +------------------------+------------------------+
-                       v                                                 v
-+--------------------------------------------+    +--------------------------------------------+
-|           "Login" or "Register"            |    |             Any workspace page             |
-+--------------------------------------------+    +--------------------------------------------+
-| show_login_page()                          |    | _require_login() checks                    |
-| show_register_page()                       |    | st.session_state["user"]["id"]             |
-|                                            |    |                                            |
-| No account needed                          |    | Signed in -> show the page                 |
-|                                            |    | Signed out -> back to Login                |
-+--------------------------------------------+    +--------------------------------------------+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant P as Streamlit<br/>pages
+    participant B as authentication.py
+    participant A as Supabase Auth
+    participant D as PostgreSQL<br/>profiles
+    participant S as Storage<br/>user-datasets
+
+    Note over U,S: 1. REGISTER
+    U->>P: Fill in account and business details
+    P->>B: register_user(...)
+    B->>A: POST /auth/v1/signup
+    A-->>B: Account created
+    alt Email confirmation is off
+        B->>D: Upsert the profiles row
+    else Email confirmation is on
+        A-->>U: Email with a confirmation link
+    end
+    B-->>P: success = True
+    P-->>U: Registration successful
+    opt Email confirmation is on
+        U->>A: Click the emailed link
+        A-->>P: Return to /?confirmed=1
+        P-->>U: Login page says the email is confirmed
+    end
+
+    Note over U,S: 2. LOGIN
+    U->>P: Enter email and password
+    P->>B: login_user(email, password)
+    B->>A: POST /auth/v1/token?grant_type=password
+    alt Wrong details or no connection
+        A-->>B: Error
+        B-->>P: success = False and a message
+        P-->>U: Show the error
+    else Correct details
+        A-->>B: User and session (JWT)
+        Note over B: Save user in st.session_state
+        B->>D: fetch_user_profile(user_id)
+        D-->>B: Profile row, created now if missing
+        B->>S: restore_user_dataset(user_id)
+        S-->>B: Original and cleaned files, if saved
+        B-->>P: success = True
+        P-->>U: Open the Dashboard
+    end
+
+    Note over U,S: 3. FORGOT PASSWORD
+    U->>P: Enter email in Forgot password
+    P->>B: request_password_reset(email)
+    B->>A: POST /auth/v1/recover
+    A-->>U: Email with a one-time reset link
+    P-->>U: Same message whether or not the account exists
+
+    Note over U,S: 4. RESET LINK AND NEW PASSWORD
+    U->>P: Open /?token_hash=...&type=recovery
+    Note over P: _reset_token() reads the token
+    P-->>U: Show the Set a new password form
+    U->>P: Enter the new password twice
+    P->>B: complete_password_reset(token_hash, new_password)
+    B->>A: POST /auth/v1/verify
+    A-->>B: Temporary recovery session
+    B->>A: PUT /auth/v1/user
+    A-->>B: Password updated
+    B->>A: POST /auth/v1/logout
+    P-->>U: Return to Login with a success message
+
+    Note over U,S: 5. SESSION CHECK ON EVERY PAGE RUN
+    U->>P: Open a workspace page
+    Note over P: _require_login() checks<br/>the user in st.session_state
+    alt Signed in
+        P-->>U: Show the page
+    else Not signed in
+        P-->>U: Send back to Login
+    end
+
+    Note over U,S: 6. LOGOUT
+    U->>P: Click log out
+    P->>B: logout_user()
+    B->>A: POST /auth/v1/logout
+    Note over B: Clear user and dataset session keys
+    P-->>U: Show Login
 ```
 
-### 5.2 Connecting to Supabase
+### 5.2 Session handling
 
-```text
-                +--------------------------------------------------------------+
-                |         get_supabase()   database/supabase_client.py         |
-                +--------------------------------------------------------------+
-                | load_dotenv(ENV_FILE)                                        |
-                +--------------------------------------------------------------+
-                                                |
-                                                v
-             +--------------------------------------------------------------------+
-             |  _read_setting("SUPABASE_URL") and _read_setting("SUPABASE_KEY")   |
-             +--------------------------------------------------------------------+
-             | 1. Streamlit secrets                                               |
-             | 2. Environment variable or .env                                    |
-             | Removes spaces and quotes                                          |
-             +--------------------------------------------------------------------+
-                                                |
-                                                |  Missing value -> SupabaseConfigError
-                                                v
-                +--------------------------------------------------------------+
-                |                       _clean_url(url)                        |
-                +--------------------------------------------------------------+
-                | Must start with https:// and end with .supabase.co           |
-                +--------------------------------------------------------------+
-                                                |
-                                                |  Invalid address -> SupabaseConfigError
-                                                v
-                +--------------------------------------------------------------+
-                |    _create_supabase_client(url, key)   @st.cache_resource    |
-                +--------------------------------------------------------------+
-                | create_client() runs once, then the client is reused         |
-                +--------------------------------------------------------------+
-```
+- Streamlit keeps each visitor's data in `st.session_state`. The main keys are `user`, `user_profile`, `page`, `uploaded_dataset` and `cleaned_sales_dataset`.
+- Refreshing the browser starts a new session, so the user signs in again and their saved files are restored.
+- Logging out clears the session but keeps the files saved in Supabase.
 
-### 5.3 Register
-
-```text
-                +--------------------------------------------------------------+
-                |              register.py   show_register_page()              |
-                +--------------------------------------------------------------+
-                | Checks the required fields and a 6+ character password       |
-                +--------------------------------------------------------------+
-                                                |
-                                                v
-                +--------------------------------------------------------------+
-                |        register_user(...)   backend/authentication.py        |
-                +--------------------------------------------------------------+
-                | get_app_url() -> link address for the confirmation email     |
-                | auth.sign_up() with the profile saved as user metadata       |
-                +--------------------------------------------------------------+
-                                                |
-                                                |  POST /auth/v1/signup
-                                                v
-                +--------------------------------------------------------------+
-                |                        SUPABASE AUTH                         |
-                +--------------------------------------------------------------+
-                | Creates the account in auth.users                            |
-                +--------------------------------------------------------------+
-                                                |
-                       +------------------------+------------------------+
-                       v                                                 v
-+--------------------------------------------+    +--------------------------------------------+
-|           Email confirmation OFF           |    |           Email confirmation ON            |
-+--------------------------------------------+    +--------------------------------------------+
-| Supabase returns a session                 |    | User clicks the emailed link               |
-|                                            |    | and returns to /?confirmed=1               |
-| register_user() saves the row              |    |                                            |
-| in public.profiles at once                 |    | First login creates the row                |
-|                                            |    | in public.profiles                         |
-+--------------------------------------------+    +--------------------------------------------+
-```
-
-### 5.4 Login
-
-```text
-                +--------------------------------------------------------------+
-                |                 login.py   _render_sign_in()                 |
-                +--------------------------------------------------------------+
-                | Email and password form                                      |
-                +--------------------------------------------------------------+
-                                                |
-                                                v
-                +--------------------------------------------------------------+
-                |                 login_user(email, password)                  |
-                +--------------------------------------------------------------+
-                | auth.sign_in_with_password()                                 |
-                +--------------------------------------------------------------+
-                                                |
-                                                |  POST /auth/v1/token?grant_type=password
-                                                v
-                +--------------------------------------------------------------+
-                |                        SUPABASE AUTH                         |
-                +--------------------------------------------------------------+
-                | Checks the password and returns a session (JWT)              |
-                +--------------------------------------------------------------+
-                                                |
-                       +------------------------+------------------------+
-                       v                                                 v
-+--------------------------------------------+    +--------------------------------------------+
-|          REJECTED OR UNREACHABLE           |    |                  ACCEPTED                  |
-+--------------------------------------------+    +--------------------------------------------+
-| {"success": False, "message": ...}         |    | st.session_state["user"] = {id, email}     |
-|                                            |    |                                            |
-| connection_message() replaces raw          |    | _ensure_user_profile()                     |
-| network errors with plain words            |    |   load or create public.profiles row       |
-|                                            |    |                                            |
-|                                            |    | restore_user_dataset()                     |
-|                                            |    |   reload original + cleaned files          |
-+--------------------------------------------+    +--------------------------------------------+
-                                                                         |
-                                                                         v
-                                                  +--------------------------------------------+
-                                                  |             page = "Dashboard"             |
-                                                  +--------------------------------------------+
-```
-
-### 5.5 Forgot password and reset password
-
-```text
-+----------------------------------------------------------------------------------------------+
-|                                   PART 1: FORGOT PASSWORD                                    |
-+----------------------------------------------------------------------------------------------+
-| login.py   _render_forgot_password()                                                         |
-| request_password_reset(email)                                                                |
-|   checks the email format, then calls auth.reset_password_for_email()                        |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  POST /auth/v1/recover
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                        SUPABASE AUTH                                         |
-+----------------------------------------------------------------------------------------------+
-| Emails a one-time link:  {APP_URL}/?token_hash=...&type=recovery                             |
-| The screen shows the same message whether or not the account exists                          |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  User clicks the link
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                  PART 2: SET A NEW PASSWORD                                  |
-+----------------------------------------------------------------------------------------------+
-| login.py   _reset_token() finds the token, _render_new_password() shows the form             |
-| complete_password_reset(token_hash, new_password)                                            |
-|   uses its own private Supabase client, not the shared one                                   |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  POST /auth/v1/verify
-                                                |  PUT  /auth/v1/user
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                        SUPABASE AUTH                                         |
-+----------------------------------------------------------------------------------------------+
-| Checks the token once, then saves the new password                                           |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                        BACK TO LOGIN                                         |
-+----------------------------------------------------------------------------------------------+
-| "Your password has been changed. Please sign in with your new password."                     |
-+----------------------------------------------------------------------------------------------+
-```
-
-### 5.6 Session handling
-
-Streamlit keeps each visitor's data in `st.session_state`. These are the main keys at each stage:
-
-```text
-+--------------------------+     +--------------------------+     +--------------------------+
-|          LOGIN           |     |      USING THE APP       |     |          LOGOUT          |
-+--------------------------+     +--------------------------+     +--------------------------+
-| user                     |     | uploaded_dataset         |     | logout_user()            |
-| user_profile             | --> | cleaned_sales_dataset    | --> | auth.sign_out()          |
-| page                     |     | cleaning_report          |     | Clears user and data     |
-| dataset_restore_checked  |     | dashboard_dark_mode      |     | Saved files are kept     |
-+--------------------------+     +--------------------------+     +--------------------------+
-```
-
-Refreshing the browser starts a new session, so the user signs in again and their saved files are restored.
-
-### 5.7 Function reference
+### 5.3 Function reference
 
 | Function | File | Purpose |
 |---|---|---|
@@ -378,7 +285,7 @@ Refreshing the browser starts a new session, so the user signs in again and thei
 | `connection_message()` | `database/connection_errors.py` | Turns connection errors into plain messages |
 | `insert_feedback()` | `database/feedback_queries.py` | Adds one row to `feedback` |
 
-### 5.8 Supabase API calls
+### 5.4 Supabase API calls
 
 The `supabase-py` library makes these calls for the app:
 
@@ -399,56 +306,59 @@ The `supabase-py` library makes these calls for the app:
 
 ## 6. Database Schema
 
-```text
-            +----------------------------------------------------------------------+
-            |               auth.users   (managed by Supabase Auth)                |
-            +----------------------------------------------------------------------+
-            | PK  id                   uuid                                        |
-            |     email                text                                        |
-            |     raw_user_meta_data   jsonb   (profile answers from Register)     |
-            +----------------------------------------------------------------------+
-                                                |
-                           +--------------------+----------------------------+
-                           v                                                 v
-+----------------------------------------------------+    +------------------------------------+
-|                  public.profiles                   |    |   Storage bucket: user-datasets    |
-+----------------------------------------------------+    +------------------------------------+
-| PK  id              = auth.users.id                |    | First folder = auth.users.id       |
-|     full_name       User's full name               |    |                                    |
-|     business_name   Name of the business           |    | {user_id}/original/                |
-|     business_type   Type of business               |    |   {sha256}_{filename}              |
-|     industry        Industry                       |    |                                    |
-|     business_size   Size of the business           |    | {user_id}/cleaned/                 |
-|     country         Country                        |    |   cleaned_sales.csv.gz             |
-|     product_range   Products offered               |    |                                    |
-|     business_goal   Main goal                      |    | One user has many                  |
-|     created_at      When the row was created       |    | original files and                 |
-|                                                    |    | one cleaned file                   |
-| One profile per user (1 : 1)                       |    |                                    |
-+----------------------------------------------------+    +------------------------------------+
+```mermaid
+erDiagram
+    auth_users["auth.users"] {
+        uuid id PK "Created by Supabase Auth"
+        text email "Login email"
+        jsonb raw_user_meta_data "Answers from Register"
+    }
 
-+----------------------------------------------------------------------------------------------+
-|                              public.feedback   (no foreign key)                              |
-+----------------------------------------------------------------------------------------------+
-| PK  id           bigserial                                                                   |
-|     user_email   text          Copied from the signed-in user, may be empty                  |
-|     rating       int           CHECK (rating between 1 and 5)                                |
-|     comment      text          Optional                                                      |
-|     created_at   timestamptz   DEFAULT now()                                                 |
-+----------------------------------------------------------------------------------------------+
+    profiles["public.profiles"] {
+        uuid id PK, FK "Same value as auth.users.id"
+        text full_name
+        text business_name
+        text business_type
+        text industry
+        text business_size
+        text country
+        text product_range
+        text business_goal
+        timestamptz created_at
+    }
+
+    feedback["public.feedback"] {
+        bigint id PK "bigserial"
+        text user_email "Copied email, not a foreign key"
+        int rating "CHECK 1 to 5"
+        text comment "Optional"
+        timestamptz created_at "DEFAULT now()"
+    }
+
+    storage_objects["storage.objects"] {
+        uuid id PK
+        text bucket_id "user-datasets"
+        text name "Path starts with the user id"
+    }
+
+    auth_users ||--o| profiles : "has one profile"
+    auth_users ||--o{ storage_objects : "saves files in"
+    auth_users |o..o{ feedback : "sends, matched by email only"
 ```
+
+For `auth.users` and `storage.objects`, which Supabase manages, only the columns this app relies on are shown.
 
 **Relationships**
 
-| From | To | Type | How they are linked |
+| From | To | Cardinality | How they are linked |
 |---|---|---|---|
-| `profiles.id` | `auth.users.id` | One to one | The app saves the user's Auth ID as the profile ID |
-| Storage folder | `auth.users.id` | One user to many files | The first folder in the path is the user's ID |
-| `feedback.user_email` | `auth.users.email` | Not enforced | Plain text copy, not a foreign key |
+| `auth.users.id` | `profiles.id` | One to zero or one | The app saves the user's Auth ID as the profile ID |
+| `auth.users.id` | `storage.objects.name` | One to many | The first folder in the file path is the user's ID |
+| `auth.users.email` | `feedback.user_email` | One to many, not enforced | Plain text copy, not a foreign key |
 
 ### Setup SQL
 
-`database/schema.sql` is currently empty. To set up a **new** Supabase project, create a private Storage bucket named `user-datasets`, then run this in the SQL Editor. The column names and the `feedback` table match the project. The `profiles` column types, its foreign key and all the security policies are recommended settings, so compare them with an existing database before changing it.
+`database/schema.sql` is currently empty. To set up a **new** Supabase project, create a private Storage bucket named `user-datasets`, then run this in the SQL Editor. The tables and column types match the project. The `profiles` foreign key and all the security policies are recommended settings, so compare them with an existing database before changing it.
 
 ```sql
 -- User profiles
@@ -512,50 +422,56 @@ create policy "Users manage their own datasets"
 
 ### 7.1 Complete pipeline
 
-```text
-+----------------------------------------------------------------------------------------------+
-|                        1. DATA UPLOAD   frontend/pages/data_upload.py                        |
-+----------------------------------------------------------------------------------------------+
-| _load_file() reads CSV, TSV, TXT, GZ or Excel into a pandas DataFrame                        |
-| _save_dataset_to_storage() keeps the original file in Supabase Storage                       |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  st.session_state["uploaded_dataset"]
-                                                v
-+----------------------------------------------------------------------------------------------+
-|          2. DATA CLEANING   frontend/pages/data_cleaning.py -> _prepare_cleaning()           |
-+----------------------------------------------------------------------------------------------+
-| Removes duplicate rows                                                                       |
-| Separates cancelled orders, returns, invalid records and missing dates                       |
-| save_cleaned_dataset() stores the clean rows as cleaned_sales.csv.gz                         |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                |  st.session_state["cleaned_sales_dataset"]
-               +--------------------------------+--------------------------------+
-               v                                v                                v
-+----------------------------+  +------------------------------+  +----------------------------+
-|      3A. FORECASTING       |  |       3B. SEGMENTATION       |  |   3C. ANALYTICS (no ML)    |
-+----------------------------+  +------------------------------+  +----------------------------+
-| prepare_daily_sales()      |  | prepare_customer_data()      |  | _prepare_analytics_data()  |
-| create_forecasting_        |  | add_rfm_scores()             |  | _prepare_business_data()   |
-|   features()               |  |                              |  |                            |
-|                            |  | StandardScaler               |  | KPIs, rankings, trends     |
-| Random Forest              |  |   then                       |  | and rule-based insights    |
-|   versus                   |  | K-Means (2 to 5 groups)      |  |                            |
-| Gradient Boosting          |  |                              |  |                            |
-|                            |  | Groups get names from        |  |                            |
-| Lowest MAE wins            |  | their buying behaviour       |  |                            |
-+----------------------------+  +------------------------------+  +----------------------------+
-               |                                |                                |
-               v                                v                                v
-+----------------------------+  +------------------------------+  +----------------------------+
-|           OUTPUT           |  |            OUTPUT            |  |           OUTPUT           |
-+----------------------------+  +------------------------------+  +----------------------------+
-| 7, 30 or 90 day forecast   |  | Named customer groups        |  | Interactive Plotly charts  |
-| Actual vs estimated chart  |  | Bar, pie, scatter charts     |  | Filters and tables         |
-| Accuracy table             |  | CSV download                 |  | PDF and CSV reports        |
-| CSV download               |  |                              |  |                            |
-+----------------------------+  +------------------------------+  +----------------------------+
+```mermaid
+flowchart LR
+    RAW["Raw sales file<br/>CSV or Excel"] --> LOAD["Load<br/>_load_file()"]
+
+    subgraph PREP["CLEANING AND PREPROCESSING"]
+        CLEAN["_prepare_cleaning()<br/>Removes duplicates,<br/>cancelled orders, returns,<br/>invalid, undated rows"]
+        DATA[("Clean sales data")]
+        CLEAN --> DATA
+    end
+
+    LOAD --> CLEAN
+
+    subgraph FORECAST["SALES FORECASTING"]
+        FEAT["Daily sales<br/>11 features"]
+        RF["Random Forest"]
+        GB["Gradient Boosting"]
+        BEST{"Lowest<br/>MAE?"}
+        PRED["create_forecast()<br/>7, 30 or 90 days"]
+        FEAT --> RF --> BEST
+        FEAT --> GB --> BEST
+        BEST --> PRED
+    end
+
+    subgraph SEGMENT["CUSTOMER SEGMENTATION"]
+        RFM["Customer totals<br/>RFM scores"]
+        SCALE["log1p and<br/>StandardScaler"]
+        KM["K-Means<br/>2 to 5 groups"]
+        RFM --> SCALE --> KM
+    end
+
+    subgraph RESULTS["VISUALIZATIONS"]
+        V1["Forecast line charts<br/>Accuracy table, CSV"]
+        V2["Group bar, pie and<br/>scatter charts, CSV"]
+        V3["Sales charts, KPIs,<br/>PDF and CSV reports"]
+    end
+
+    DATA --> FEAT
+    DATA --> RFM
+    DATA -->|"no ML"| V3
+    PRED --> V1
+    KM --> V2
+
+    classDef input fill:#FFE8C7,stroke:#D97706,color:#17152F
+    classDef prep fill:#E9DFFF,stroke:#713BDB,color:#17152F
+    classDef model fill:#FFE0EC,stroke:#F04491,color:#17152F
+    classDef result fill:#D5F5F0,stroke:#18B8A6,color:#17152F
+    class RAW,LOAD input
+    class CLEAN,DATA prep
+    class FEAT,RF,GB,BEST,PRED,RFM,SCALE,KM model
+    class V1,V2,V3 result
 ```
 
 ### 7.2 Data the app needs
@@ -585,54 +501,14 @@ Column names can vary. For example, `UnitPrice` and `Unit Price` are both accept
 
 ### 7.4 Sales forecasting
 
-```text
-+----------------------------------------------------------------------------------------------+
-|                                  prepare_daily_sales(data)                                   |
-+----------------------------------------------------------------------------------------------+
-| Drops cancelled and non-positive sales, then totals sales per day                            |
-| Fills days without sales with 0                                                              |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                    create_forecasting_features(daily_sales)   11 features                    |
-+----------------------------------------------------------------------------------------------+
-| Calendar:  day_of_week  day_of_month  month  quarter  day_of_year  is_weekend                |
-| History:   lag_1  lag_7  lag_14  rolling_mean_7  rolling_mean_14                             |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                               train_and_evaluate_models(X, y)                                |
-+----------------------------------------------------------------------------------------------+
-| Split by date:  oldest 80% trains the models, newest 20% tests them                          |
-+----------------------------------------------------------------------------------------------+
-                                                |
-               +--------------------------------+--------------------------------+
-               v                                v                                v
-+----------------------------+  +------------------------------+  +----------------------------+
-|       Random Forest        |  |      Gradient Boosting       |  |      Weekly Baseline       |
-+----------------------------+  +------------------------------+  +----------------------------+
-| create_random_forest()     |  | create_gradient_boosting()   |  | Same weekday last week     |
-| 200 trees, max_depth 12    |  | 200 trees, max_depth 3       |  | For comparison only        |
-|                            |  | learning_rate 0.05           |  |                            |
-+----------------------------+  +------------------------------+  +----------------------------+
-                                                |
-                                                |  Compare MAE, RMSE and R2
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                          BEST MODEL                                          |
-+----------------------------------------------------------------------------------------------+
-| The ML model with the lowest MAE is trained again on all the data                            |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                      create_forecast(model, daily_sales, days, columns)                      |
-+----------------------------------------------------------------------------------------------+
-| Predicts one day at a time and feeds each prediction into the next day                       |
-+----------------------------------------------------------------------------------------------+
-```
+1. `prepare_daily_sales()` removes cancelled and non-positive sales, totals sales per day and fills empty days with 0.
+2. `create_forecasting_features()` creates 11 features:
+   - Calendar: `day_of_week`, `day_of_month`, `month`, `quarter`, `day_of_year`, `is_weekend`
+   - Sales history: `lag_1`, `lag_7`, `lag_14`, `rolling_mean_7`, `rolling_mean_14`
+3. `train_and_evaluate_models()` trains both models on the oldest 80% of days and tests them on the newest 20%.
+4. The results are compared with a Weekly Baseline, which repeats the sales from the same weekday last week.
+5. The machine learning model with the lowest MAE is trained again on all the data.
+6. `create_forecast()` predicts one day at a time and uses each prediction for the next day.
 
 | Setting | Random Forest | Gradient Boosting |
 |---|---|---|
@@ -658,36 +534,10 @@ The app needs at least **44 days** of sales history: the features look back 14 d
 
 ### 7.5 Customer segmentation
 
-```text
-+----------------------------------------------------------------------------------------------+
-|                       prepare_customer_data(df)   one row per customer                       |
-+----------------------------------------------------------------------------------------------+
-| recency   total_orders   total_spent   total_items   average_order_value                     |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                  add_rfm_scores(customers)                                   |
-+----------------------------------------------------------------------------------------------+
-| Scores Recency, Frequency and Monetary value from 1 to 5                                     |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                       cluster_customers(customers, number_of_groups=4)                       |
-+----------------------------------------------------------------------------------------------+
-| 1. log1p() reduces the effect of very large values                                           |
-| 2. StandardScaler puts recency, orders, spending and items on the same scale                 |
-| 3. KMeans(n_init=10, random_state=42) forms the groups                                       |
-+----------------------------------------------------------------------------------------------+
-                                                |
-                                                v
-+----------------------------------------------------------------------------------------------+
-|                                       CUSTOMER GROUPS                                        |
-+----------------------------------------------------------------------------------------------+
-| High-Value   |   At-Risk   |   Frequent   |   Occasional   |   Customer Group N              |
-+----------------------------------------------------------------------------------------------+
-```
+1. `prepare_customer_data()` creates one row per customer with recency, orders, spending and items.
+2. `add_rfm_scores()` scores Recency, Frequency and Monetary value from 1 to 5.
+3. `cluster_customers()` reduces very large values with `log1p`, scales the data with `StandardScaler` and groups customers with `KMeans`.
+4. Each group gets a name, such as High-Value, At-Risk, Frequent or Occasional Customers.
 
 The user chooses 2 to 5 groups, and the default is 4. K-Means only numbers the groups, so the app names them by comparing their average spending, order frequency and recency.
 
@@ -834,110 +684,40 @@ If a value is set in both places, Streamlit secrets are used before environment 
 
 ## 10. Local Setup on Windows
 
-You need Python 3.13, Git and a Supabase project prepared as described in [Database Schema](#6-database-schema).
+You need Python 3.13, Git and a Supabase project prepared as described in [Database Schema](#6-database-schema). Run these in PowerShell:
 
-**1. Download the project**
-
-```powershell
-git clone https://github.com/eshaal22/DataVision-AI.git
-cd DataVision-AI
-```
-
-**2. Create a virtual environment**
-
-```powershell
-py -3.13 -m venv .venv
-```
-
-**3. Activate it**
-
-PowerShell:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-CMD:
-
-```bat
-.venv\Scripts\activate.bat
-```
-
-If PowerShell blocks the script, run this first. It only affects the current window:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-**4. Install the packages**
-
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip install reportlab python-calamine xlrd pyxlsb
-```
-
-The last line is needed because these packages are not in `requirements.txt` yet:
-
-| Package | Needed for |
+| Step | Command |
 |---|---|
-| `reportlab` | The executive PDF report |
-| `python-calamine` | Restoring saved `.xlsx` and `.xlsm` files |
-| `xlrd` | Reading `.xls` files |
-| `pyxlsb` | Reading `.xlsb` files |
-
-**5. Create the `.env` file**
-
-```powershell
-notepad .env
-```
-
-Add the values from [Environment Variables](#9-environment-variables), then save the file.
-
-**6. Start the app**
-
-```powershell
-python -m streamlit run app.py
-```
+| 1. Download the project | `git clone https://github.com/eshaal22/DataVision-AI.git` |
+| 2. Open its folder | `cd DataVision-AI` |
+| 3. Create a virtual environment | `py -3.13 -m venv .venv` |
+| 4. Activate it in PowerShell | `.\.venv\Scripts\Activate.ps1` |
+| 4. Or activate it in CMD | `.venv\Scripts\activate.bat` |
+| 5. Install the packages | `python -m pip install -r requirements.txt` |
+| 6. Create `.env` and add your [settings](#9-environment-variables) | `notepad .env` |
+| 7. Start the app | `python -m streamlit run app.py` |
 
 Open `http://localhost:8501`. Press `Ctrl + C` in the terminal to stop the app.
 
-## 11. Deployment Guide
+If PowerShell blocks step 4, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first. It only affects the current window.
 
-```text
-+------------------------+       +--------------------------+       +------------------------+
-|         GITHUB         |       |          RENDER          |       |        SUPABASE        |
-+------------------------+       +--------------------------+       +------------------------+
-| eshaal22/              | ----> | Installs packages        | ----> | Auth, PostgreSQL       |
-| DataVision-AI          |       | Runs app.py              |       | and Storage            |
-| Branch: main           |       | Holds the secrets        |       |                        |
-+------------------------+       +--------------------------+       +------------------------+
-```
+## 11. Deployment Guide
 
 ### 11.1 Create the Render service
 
-1. Push the project to GitHub.
-2. In Render, choose **New**, then **Web Service**, and connect the repository.
-3. Enter these settings:
+Push the project to GitHub. In Render, create a new **Web Service**, connect the repository and enter these settings:
 
 | Setting | Value |
 |---|---|
 | Language | Python 3 |
 | Branch | `main` |
-| Build Command | `pip install -r requirements.txt reportlab python-calamine xlrd pyxlsb` |
-| Start Command | `streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true` |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` |
 | Health Check Path | `/_stcore/health` |
-
-4. Add these environment variables:
-
-| Variable | Value |
-|---|---|
 | `PYTHON_VERSION` | `3.13.7` |
 | `SUPABASE_URL` | Your Supabase project address |
 | `SUPABASE_KEY` | Your publishable or `anon` key |
 | `APP_URL` | Your Render address, without a slash at the end |
-
-5. Deploy the service. If you only learn the Render address after the first deploy, add `APP_URL` then and deploy again.
 
 ### 11.2 Configure Supabase redirects
 
@@ -1005,7 +785,7 @@ python -m pytest -q
 | No email arrives | It is in spam, or Supabase's built-in email service will not send to that address | Check spam. Set up custom SMTP to send to people outside your Supabase project team |
 | "Email not confirmed" | The user has not clicked the confirmation link | Open the confirmation email first |
 | Feedback or files do not save | Security policies are missing | Check the policies in [Setup SQL](#setup-sql) and the `user-datasets` bucket |
-| "Could not create PDF" | `reportlab` is not installed | Run `python -m pip install reportlab` |
+| "Could not create PDF" | `reportlab` is not installed | Run `python -m pip install -r requirements.txt` again |
 | "Only N calendar days are available", or "At least 30 usable training records are required" | The sales history is too short to forecast | Use a file covering at least 44 days |
 | `ModuleNotFoundError` | The packages or virtual environment are missing | Activate `.venv` and install the packages again |
 | Port 8501 is already in use | Another Streamlit app is running | Run `python -m streamlit run app.py --server.port 8502` |
